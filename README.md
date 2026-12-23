@@ -14,6 +14,9 @@
 - **永久直链**：形如 `https://你的域名/api/cfile/<file_id>`，与频道消息绑定，不依赖任何中转缓存
 - **限定媒体类型**：只收图片与视频，单文件上限 20 MB
 - **后台管理**：全量浏览、关键词搜索、每页 10/20/50/100、多选与批量删除、IP 与 Referer 统计、访问日志
+- **近期展示墙**：首页瀑布缩略图展示最近 20 张上传（数量可配），点缩略图直接复制直链，被判为色情的自动隐藏
+- **可开关的鉴黄**：接入 Sightengine 免费额度，命中色情即标记并拦截访问，未配置时不影响上传
+- **第三方上传接口**：`POST /api/upload`，支持可选的 `x-api-key` 鉴权，方便脚本 / 图床上传工具对接
 - **明暗双主题**：默认亮色科技风，右上角一键切换，偏好写入 localStorage
 - **零服务器**：全部跑在 Cloudflare 免费额度内（Pages + D1 + Telegram Bot API）
 
@@ -69,6 +72,8 @@ D1 两张表（`tgimglog.sql`）：
 | --- | --- | --- | --- |
 | GET | `/api/total` | 公开 | 已托管文件总数 |
 | GET | `/api/config` | 公开 | 站点配置（站点名称、副标题、Logo、底部提示） |
+| GET | `/api/recent?limit=20` | 公开 | 展示墙数据：最近上传的图片（已过滤 rating=3 的色情命中项） |
+| POST | `/api/upload` | 公开（可选 `x-api-key`） | 第三方上传入口，与网页上传同一套逻辑 |
 | POST | `/api/enableauthapi/tgchannel` | 公开 | 上传，`multipart/form-data`，字段名 `file`，返回 `{ url, url_ext, ext, name }` |
 | GET | `/api/cfile/<file_id>` | 公开 | 取文件（带长缓存头），也是对外直链 |
 | GET | `/api/cfile/<file_id>.<ext>` | 公开 | 同一个文件的「带后缀直链」，形如 `/api/cfile/<file_id>.jpeg`，实际取图仍按 `file_id` |
@@ -79,7 +84,29 @@ D1 两张表（`tgimglog.sql`）：
 | POST | `/api/admin/log` | 后台 | 访问日志，body `{ page, query }` |
 | GET | `/api/admin/ip` | 后台 | 当前请求 IP 归属信息 |
 | GET | `/api/admin/config` | 后台 | 读取站点配置 |
-| PUT | `/api/admin/config` | 后台 | 保存站点配置，body `{ site_name, site_tagline, logo_url, footer_notice }` |
+| PUT | `/api/admin/config` | 后台 | 保存站点配置，body `{ site_name, site_tagline, logo_url, footer_notice, mod_provider, mod_key, mod_threshold, wall_limit }` |
+| POST | `/api/admin/purge` | 后台 | 清空数据，body `{ target: "imginfo"｜"tgimglog"｜"all", confirm: "PURGE" }` |
+
+## 第三方上传接入
+
+```bash
+curl -X POST https://你的域名/api/upload \
+  -H "x-api-key: 你的KEY" \
+  -F "file=@./photo.jpg;type=image/jpeg"
+```
+
+返回：`{ "url": ".../api/cfile/<id>", "url_ext": ".../api/cfile/<id>.jpeg", "ext": "jpeg", "code": 200 }`。
+
+只有配置了 Pages 环境变量 `UPLOAD_API_KEY` 才会校验密钥（请求头 `x-api-key`、`Authorization: Bearer`、`?key=` 三种写法都认）；不配置就是完全公开上传。
+
+## 鉴黄
+
+在后台「站点设置 → MODERATION / 鉴黄」里选服务、填密钥、设阈值即可，不需要改环境变量。
+
+- 目前支持 **Sightengine**：免费额度 2,000 次/月、500 次/天，密钥填成 `api_user:api_secret`
+- 命中阈值（默认 0.6）的图片会写入 `rating=3`：展示墙自动隐藏、直链访问被拦截
+- 检测失败或额度用尽时按"未检测"处理，不上墙不过滤，也不阻断上传
+- 只检测图片，视频跳过
 | POST | `/api/admin/import` | 后台 | 补录索引，body `{ rows: [{ url, time, ip, referer, rating, total }] }`，单次 ≤ 200 条，按 `url` 去重 |
 
 ## 数据备份与恢复
