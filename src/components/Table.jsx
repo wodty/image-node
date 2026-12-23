@@ -192,6 +192,24 @@ export default function Table({ data: initialData = [], onChanged }) {
             </div>
 
             <div className="max-h-[calc(100vh-260px)] overflow-auto">
+                <PhotoProvider
+                    maskOpacity={0.85}
+                    toolbarRender={({ rotate, onRotate, onScale, scale }) => {
+                        return (
+                            <>
+                                <svg className="PhotoView-Slider__toolbarIcon" width="44" height="44" viewBox="0 0 768 768" fill="white" onClick={() => onScale(scale + 0.5)}>
+                                    <path d="M384 640.5q105 0 180.75-75.75t75.75-180.75-75.75-180.75-180.75-75.75-180.75 75.75-75.75 180.75 75.75 180.75 180.75 75.75zM384 64.5q132 0 225.75 93.75t93.75 225.75-93.75 225.75-225.75 93.75-225.75-93.75-93.75-225.75 93.75-225.75 225.75-93.75zM415.5 223.5v129h129v63h-129v129h-63v-129h-129v-63h129v-129h63z" />
+                                </svg>
+                                <svg className="PhotoView-Slider__toolbarIcon" width="44" height="44" viewBox="0 0 768 768" fill="white" onClick={() => onScale(scale - 0.5)}>
+                                    <path d="M384 640.5q105 0 180.75-75.75t75.75-180.75-75.75-180.75-180.75-75.75-180.75 75.75-75.75 180.75 75.75 180.75 180.75 75.75zM384 64.5q132 0 225.75 93.75t93.75 225.75-93.75 225.75-225.75 93.75-225.75-93.75-93.75-225.75 93.75-225.75 225.75-93.75zM223.5 352.5h321v63h-321v-63z" />
+                                </svg>
+                                <svg className="PhotoView-Slider__toolbarIcon" onClick={() => onRotate(rotate + 90)} width="44" height="44" fill="white" viewBox="0 0 768 768">
+                                    <path d="M565.5 202.5l75-75v225h-225l103.5-103.5c-34.5-34.5-82.5-57-135-57-106.5 0-192 85.5-192 192s85.5 192 192 192c84 0 156-52.5 181.5-127.5h66c-28.5 111-127.5 192-247.5 192-141 0-255-115.5-255-256.5s114-256.5 255-256.5c70.5 0 135 28.5 181.5 75z" />
+                                </svg>
+                                {typeof document !== 'undefined' && document.fullscreenEnabled && <FullScreenIcon onClick={toggleFullScreen} />}
+                            </>
+                        );
+                    }}>
                 <table className="min-w-full border-collapse">
                     <thead>
                         <tr className="tbl-head sticky top-0 z-20">
@@ -216,91 +234,73 @@ export default function Table({ data: initialData = [], onChanged }) {
                         </tr>
                     </thead>
                     <tbody>
-                        <PhotoProvider
-                            maskOpacity={0.85}
-                            toolbarRender={({ rotate, onRotate, onScale, scale }) => {
-                                return (
-                                    <>
-                                        <svg className="PhotoView-Slider__toolbarIcon" width="44" height="44" viewBox="0 0 768 768" fill="white" onClick={() => onScale(scale + 0.5)}>
-                                            <path d="M384 640.5q105 0 180.75-75.75t75.75-180.75-75.75-180.75-180.75-75.75-180.75 75.75-75.75 180.75 75.75 180.75 180.75 75.75zM384 64.5q132 0 225.75 93.75t93.75 225.75-93.75 225.75-225.75 93.75-225.75-93.75-93.75-225.75 93.75-225.75 225.75-93.75zM415.5 223.5v129h129v63h-129v129h-63v-129h-129v-63h129v-129h63z" />
-                                        </svg>
-                                        <svg className="PhotoView-Slider__toolbarIcon" width="44" height="44" viewBox="0 0 768 768" fill="white" onClick={() => onScale(scale - 0.5)}>
-                                            <path d="M384 640.5q105 0 180.75-75.75t75.75-180.75-75.75-180.75-180.75-75.75-180.75 75.75-75.75 180.75 75.75 180.75 180.75 75.75zM384 64.5q132 0 225.75 93.75t93.75 225.75-93.75 225.75-225.75 93.75-225.75-93.75-93.75-225.75 93.75-225.75 225.75-93.75zM223.5 352.5h321v63h-321v-63z" />
-                                        </svg>
-                                        <svg className="PhotoView-Slider__toolbarIcon" onClick={() => onRotate(rotate + 90)} width="44" height="44" fill="white" viewBox="0 0 768 768">
-                                            <path d="M565.5 202.5l75-75v225h-225l103.5-103.5c-34.5-34.5-82.5-57-135-57-106.5 0-192 85.5-192 192s85.5 192 192 192c84 0 156-52.5 181.5-127.5h66c-28.5 111-127.5 192-247.5 192-141 0-255-115.5-255-256.5s114-256.5 255-256.5c70.5 0 135 28.5 181.5 75z" />
-                                        </svg>
-                                        {typeof document !== 'undefined' && document.fullscreenEnabled && <FullScreenIcon onClick={toggleFullScreen} />}
-                                    </>
-                                );
-                            }}>
-                            {data.map((item, index) => (
-                                <tr
-                                    key={item.id}
-                                    className={`tbl-row transition-colors ${selectedIds.includes(item.id) ? 'is-sel' : ''}`}
+                        {data.map((item, index) => (
+                            <tr
+                                key={item.id}
+                                className={`tbl-row transition-colors ${selectedIds.includes(item.id) ? 'is-sel' : ''}`}
+                            >
+                                <td className="px-3 py-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={selectedIds.includes(item.id)}
+                                        onChange={() => toggleOne(item.id)}
+                                        className="h-3.5 w-3.5 cursor-pointer accent-cyan-600"
+                                    />
+                                </td>
+                                <td
+                                    onClick={() => setModalData(item)}
+                                    className="t-accent max-w-[240px] cursor-pointer truncate px-3 py-2 font-mono text-[11px] hover:opacity-80"
+                                    title="点击查看可复制链接"
                                 >
-                                    <td className="px-3 py-2">
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedIds.includes(item.id)}
-                                            onChange={() => toggleOne(item.id)}
-                                            className="h-3.5 w-3.5 cursor-pointer accent-cyan-600"
-                                        />
-                                    </td>
-                                    <td
-                                        onClick={() => setModalData(item)}
-                                        className="t-accent max-w-[240px] cursor-pointer truncate px-3 py-2 font-mono text-[11px] hover:opacity-80"
-                                        title="点击查看可复制链接"
-                                    >
-                                        {displayUrl(item)}
-                                    </td>
-                                    <td className="px-3 py-2">
-                                        <div className="thumb h-14 w-14">
-                                            {isVideo(`x.${item.ext || ''}`) || isVideo(getImgUrl(item.url)) ? (
-                                                <PhotoView key={item.url} width={elementSize} height={elementSize} render={({ scale, attrs }) => {
-                                                    const width = attrs.style.width;
-                                                    const offset = (width - elementSize) / elementSize;
-                                                    const childScale = scale === 1 ? scale + offset : 1 + offset;
-                                                    return (
-                                                        <div {...attrs} className={`flex-none bg-black ${attrs.className || ''}`}>
-                                                            {renderFile(adminThumb(item, true), index)}
-                                                        </div>
-                                                    )
-                                                }}>
-                                                    {renderFile(adminThumb(item, true), index)}
-                                                </PhotoView>
-                                            ) : (
-                                                <PhotoView key={item.url} src={adminThumb(item, true)}>
-                                                    {renderFile(adminThumb(item), index)}
-                                                </PhotoView>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className={`${bodyCell} t-faint hidden whitespace-nowrap md:table-cell`}>{item.time}</td>
-                                    <td className={`${bodyCell} hidden max-w-[180px] truncate xl:table-cell`}>
-                                        <TooltipItem tooltipsText={item.referer} position="bottom">{item.referer}</TooltipItem>
-                                    </td>
-                                    <td className={`${bodyCell} hidden max-w-[140px] truncate lg:table-cell`}>
-                                        <TooltipItem tooltipsText={item.ip} position="bottom">{item.ip}</TooltipItem>
-                                    </td>
-                                    <td className={`${bodyCell} hidden text-center font-mono md:table-cell`}>{item.total}</td>
-                                    <td className={`${bodyCell} t-faint hidden text-center font-mono sm:table-cell`}>{item.id}</td>
-                                    <td className={`${bodyCell} whitespace-nowrap text-right`}>
-                                        <div className="flex items-center justify-end gap-2">
-                                            <Switcher initialChecked={item.rating} initName={item.url} onChanged={onChanged} />
-                                            <button
-                                                onClick={() => handleDelete(item)}
-                                                className="rounded-md border border-rose-400/40 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-600 transition hover:border-rose-500 hover:bg-rose-500/20"
-                                            >
-                                                删除
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </PhotoProvider>
+                                    {displayUrl(item)}
+                                </td>
+                                <td className="px-3 py-2">
+                                    <div className="thumb h-14 w-14">
+                                        {isVideo(`x.${item.ext || ''}`) || isVideo(getImgUrl(item.url)) ? (
+                                            <PhotoView key={`${item.id}-v`} width={elementSize} height={elementSize} render={({ scale, attrs }) => {
+                                                const width = Number.parseFloat(attrs.style.width) || elementSize;
+                                                const offset = (width - elementSize) / elementSize;
+                                                const childScale = scale === 1 ? scale + offset : 1 + offset;
+                                                return (
+                                                    <div {...attrs} className={`flex-none bg-black ${attrs.className || ''}`}>
+                                                        {renderFile(adminThumb(item, true), index)}
+                                                    </div>
+                                                )
+                                            }}>
+                                                {renderFile(adminThumb(item, true), index)}
+                                            </PhotoView>
+                                        ) : (
+                                            <PhotoView key={`${item.id}-p`} src={adminThumb(item, true)}>
+                                                {renderFile(adminThumb(item), index)}
+                                            </PhotoView>
+                                        )}
+                                    </div>
+                                </td>
+                                <td className={`${bodyCell} t-faint hidden whitespace-nowrap md:table-cell`}>{item.time}</td>
+                                <td className={`${bodyCell} hidden max-w-[180px] truncate xl:table-cell`}>
+                                    <TooltipItem tooltipsText={item.referer} position="bottom">{item.referer}</TooltipItem>
+                                </td>
+                                <td className={`${bodyCell} hidden max-w-[140px] truncate lg:table-cell`}>
+                                    <TooltipItem tooltipsText={item.ip} position="bottom">{item.ip}</TooltipItem>
+                                </td>
+                                <td className={`${bodyCell} hidden text-center font-mono md:table-cell`}>{item.total}</td>
+                                <td className={`${bodyCell} t-faint hidden text-center font-mono sm:table-cell`}>{item.id}</td>
+                                <td className={`${bodyCell} whitespace-nowrap text-right`}>
+                                    <div className="flex items-center justify-end gap-2">
+                                        <Switcher initialChecked={item.rating} initName={item.url} onChanged={onChanged} />
+                                        <button
+                                            onClick={() => handleDelete(item)}
+                                            className="rounded-md border border-rose-400/40 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-600 transition hover:border-rose-500 hover:bg-rose-500/20"
+                                        >
+                                            删除
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
                     </tbody>
                 </table>
+                </PhotoProvider>
 
                 {data.length === 0 && (
                     <div className="t-faint py-16 text-center text-xs tracking-[0.2em]">NO DATA</div>
