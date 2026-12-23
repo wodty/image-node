@@ -30,20 +30,37 @@ export async function GET(request) {
 
   try {
     const placeholders = VIDEO_EXT.map(() => '?').join(',');
-    const { results } = await env.IMG.prepare(
-      `SELECT id, url, ext, total, time FROM imginfo
-       WHERE COALESCE(rating, 0) <> 3
-         AND LOWER(COALESCE(ext, '')) NOT IN (${placeholders})
-       ORDER BY id DESC
-       LIMIT ?`
-    )
-      .bind(...VIDEO_EXT, max)
-      .all();
+    const base = `${url.origin}/api`;
+    let results = [];
+    try {
+      const res = await env.IMG.prepare(
+        `SELECT id, url, ext, total, time FROM imginfo
+         WHERE COALESCE(rating, 0) <> 3
+           AND LOWER(COALESCE(ext, '')) NOT IN (${placeholders})
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+        .bind(...VIDEO_EXT, max)
+        .all();
+      results = res.results || [];
+    } catch (error) {
+      // 旧库还没有 ext 列：退回不读 ext 的查询
+      const res = await env.IMG.prepare(
+        `SELECT id, url, total, time FROM imginfo
+         WHERE COALESCE(rating, 0) <> 3
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+        .bind(max)
+        .all();
+      results = res.results || [];
+    }
 
-    const items = (results || []).map((row) => ({
+    const items = results.map((row) => ({
       id: row.id,
-      url: `${url.origin}${row.url}`,
-      url_ext: row.ext ? `${url.origin}${row.url}.${row.ext}` : null,
+      // 库里存的是 /cfile/<file_id>，对外直链要补上 /api 前缀
+      url: `${base}${row.url}`,
+      url_ext: row.ext ? `${base}${row.url}.${row.ext}` : null,
       ext: row.ext || '',
       total: row.total || 0,
       time: row.time || '',
