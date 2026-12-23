@@ -289,7 +289,7 @@ print(r.json()["url"])`}
                 <Row><Td mono>rating_index</Td><Td>鉴黄结果：1 正常、3 命中（不上墙 / 严格模式直接拒收）、0 未检测</Td></Row>
                 <Row><Td mono>moderation</Td><Td>鉴黄明细：命中分数 score 与阈值 threshold</Td></Row>
                 <Row><Td mono>mod_skipped</Td><Td>未检测原因：<code className="font-mono">图片超过 12 MB，未做鉴黄</code>、<code className="font-mono">视频不做鉴黄</code>，正常检测时为 null</Td></Row>
-                <Row><Td mono>dedup / msg</Td><Td>同一份内容再次上传时不新增记录，直接返回已有链接：<code className="font-mono">dedup: true</code>、<code className="font-mono">msg: "3"</code>（首次上传为 "2"）</Td></Row>
+                <Row><Td mono>dedup / msg</Td><Td>同一份内容再次上传时不新增记录，直接返回已有链接：<code className="font-mono">dedup: true</code>、<code className="font-mono">msg: 「3」</code>（首次上传为「2」）</Td></Row>
               </tbody>
             </table>
           </div>
