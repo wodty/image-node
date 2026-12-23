@@ -24,6 +24,10 @@ export default function Admin() {
     site_tagline: '',
     logo_url: '',
     footer_notice: '',
+    mod_provider: 'off',
+    mod_key: '',
+    mod_threshold: '0.6',
+    wall_limit: '20',
   });
 
   const getListdata = useCallback(async (page, size = pageSize, query = searchQuery, v = view) => {
@@ -137,6 +141,10 @@ export default function Admin() {
           site_tagline: cfg.site_tagline,
           logo_url: cfg.logo_url,
           footer_notice: cfg.footer_notice,
+          mod_provider: cfg.mod_provider,
+          mod_key: cfg.mod_key,
+          mod_threshold: cfg.mod_threshold,
+          wall_limit: cfg.wall_limit,
         }),
       });
       const data = await res.json();
@@ -312,6 +320,54 @@ export default function Admin() {
                   onChange={(e) => setCfg({ ...cfg, footer_notice: e.target.value })}
                   placeholder="请勿上传违反所在地法律法规的内容，违者后果自负"
                 />
+              </div>
+
+              <div className="md:col-span-2 mt-1 border-t pt-4" style={{ borderColor: 'var(--line-soft)' }}>
+                <div className="t-faint mb-2 text-[11px] tracking-[0.26em]">MODERATION / 鉴黄</div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">服务</label>
+                    <select
+                      className="field w-full"
+                      value={cfg.mod_provider || 'off'}
+                      onChange={(e) => setCfg({ ...cfg, mod_provider: e.target.value })}
+                    >
+                      <option value="off">关闭</option>
+                      <option value="sightengine">Sightengine（免费 2000 次/月）</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">密钥（api_user:api_secret）</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.mod_key}
+                      onChange={(e) => setCfg({ ...cfg, mod_key: e.target.value })}
+                      placeholder="123456789:AbCdEfGhIjKlMnOpQ"
+                    />
+                  </div>
+                  <div>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">命中阈值</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.mod_threshold}
+                      onChange={(e) => setCfg({ ...cfg, mod_threshold: e.target.value })}
+                      placeholder="0.6"
+                    />
+                  </div>
+                  <div>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">展示墙数量</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.wall_limit}
+                      onChange={(e) => setCfg({ ...cfg, wall_limit: e.target.value })}
+                      placeholder="20"
+                    />
+                  </div>
+                  <div className="t-faint self-end text-[11px] leading-relaxed">
+                    命中色情的图片会标记为 3，展示墙自动隐藏并拦截访问。<br />
+                    免费注册 <a className="t-accent underline" href="https://sightengine.com" target="_blank" rel="noreferrer">sightengine.com</a> 拿 key，2000 次/月、500 次/天，用完自动停止检测（不影响上传）。
+                  </div>
+                </div>
               </div>
             </div>
 

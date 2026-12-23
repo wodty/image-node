@@ -1,5 +1,7 @@
 export const runtime = 'edge';
 import { getRequestContext } from '@cloudflare/next-on-pages';
+import { readConfig } from '@/lib/siteConfig';
+import { moderationEnabled, rateImage } from '@/lib/moderation';
 
 
 
@@ -112,9 +114,22 @@ export async function POST(request) {
 			})
 		} else {
 			try {
-				const rating_index = await getRating(env, `${fileData.file_id}`);
+				// 鉴黄：只对图片做，视频跳过（未开启时 rating=0，展示墙照常展示）
+				const siteCfg = await readConfig(env.IMG);
+				let rating_index = 0;
+				let modDetail = null;
+				if (fileType.startsWith('image/') && uploadFile.size <= 12 * 1024 * 1024 && moderationEnabled(siteCfg)) {
+					try {
+						const bytes = new Uint8Array(await uploadFile.arrayBuffer());
+						const mod = await rateImage(siteCfg, bytes, fileType, uploadFile.name);
+						rating_index = mod.rating;
+						modDetail = mod.detail || mod.error || null;
+					} catch (error) {
+						console.log('moderation failed:', error?.message);
+					}
+				}
 				const nowTime = await get_nowTime()
-				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime);
+				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint);
 
 				return Response.json({
 					...data,
@@ -122,6 +137,7 @@ export async function POST(request) {
 					Referer: Referer,
 					clientIp: clientIp,
 					rating_index: rating_index,
+					moderation: modDetail,
 					nowTime: nowTime
 				}, {
 					status: 200,
@@ -222,14 +238,33 @@ const getFile = async (response) => {
 
 
 
-async function insertImageData(env, src, referer, ip, rating, time) {
+async function insertImageData(env, src, referer, ip, rating, time, ext) {
 	try {
-		const instdata = await env.prepare(
-			`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
-		).bind(src, referer, ip, rating, time).run()
+		await ensureExtColumn(env);
+		await env.prepare(
+			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
+		).bind(src, referer, ip, rating, time, ext || null).run()
 	} catch (error) {
-
+		// 老库没有 ext 列时退回只写原有字段，保证上传不失败
+		try {
+			await env.prepare(
+				`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
+			).bind(src, referer, ip, rating, time).run()
+		} catch (e2) {
+			console.log('insertImageData failed:', e2?.message);
+		}
 	};
+}
+
+let extColumnReady = false;
+async function ensureExtColumn(db) {
+	if (extColumnReady) return;
+	try {
+		await db.prepare('ALTER TABLE imginfo ADD COLUMN ext TEXT').run();
+	} catch (error) {
+		// 列已存在，忽略
+	}
+	extColumnReady = true;
 }
 
 

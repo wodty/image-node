@@ -36,6 +36,7 @@ export default function Home() {
     logo_url: '',
     footer_notice: '请勿上传违反所在地法律法规的内容，违者后果自负',
   });
+  const [wall, setWall] = useState([]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const parentRef = useRef(null);
@@ -49,7 +50,18 @@ export default function Home() {
     getTotal();
     isAuth();
     getSiteConfig();
+    getWall();
   }, []);
+
+  const getWall = async () => {
+    try {
+      const res = await fetch(`/api/recent`, { method: 'GET', cache: 'no-store' });
+      const data = await res.json();
+      setWall(Array.isArray(data?.items) ? data.items : []);
+    } catch (error) {
+      console.error('读取展示墙失败:', error);
+    }
+  };
 
   const getSiteConfig = async () => {
     try {
@@ -178,6 +190,7 @@ export default function Home() {
       setUploadedFilesNum(uploadedFilesNum + successCount);
       if (successCount > 0) toast.success(`已成功上传 ${successCount} 个文件`);
       getTotal();
+      getWall();
     } catch (error) {
       console.error('上传过程中出现错误:', error);
       toast.error('上传错误');
@@ -620,9 +633,44 @@ export default function Home() {
             {renderTabContent()}
           </section>
         )}
-      </div>
+        {/* 展示墙 */}
+        <section className="mt-10">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="t-faint mr-2 text-[11px] tracking-[0.22em]">RECENT WALL</div>
+            <div className="t-faint text-[11px]">最近 {wall.length} 张 · 点击缩略图复制直链</div>
+            <button onClick={getWall} className="btn btn-ghost ml-auto h-8 text-[11px]">刷新</button>
+          </div>
 
-      {/* 预览弹层 */}
+          {wall.length === 0 ? (
+            <div className="panel t-faint p-8 text-center text-xs">还没有图片，上传第一张就会出现在这里</div>
+          ) : (
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+              {wall.map((item) => (
+                <div key={item.id} className="panel overflow-hidden">
+                  <div
+                    className="thumb aspect-square cursor-pointer"
+                    onClick={() => handleCopy(item.url)}
+                    title="点击复制直链"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.url} alt={`recent-${item.id}`} loading="lazy" className="h-full w-full object-cover" />
+                  </div>
+                  <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                    <span className="t-faint truncate font-mono text-[10px]">#{item.id}</span>
+                    <button
+                      className="t-accent whitespace-nowrap text-[10px]"
+                      onClick={() => handleCopy(item.url_ext || item.url)}
+                      title="复制带后缀直链"
+                    >
+                      复制{item.ext ? `.${item.ext}` : ''}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
       {selectedImage && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-6 backdrop-blur-sm" onClick={handleCloseImage}>
           <div className="relative flex max-h-full flex-col items-center" onClick={(e) => e.stopPropagation()}>
