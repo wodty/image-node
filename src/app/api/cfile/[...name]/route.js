@@ -106,7 +106,7 @@ export async function GET(request, { params }) {
     if (!row) {
       return new Response('Not Found', {
         status: 404,
-        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
       })
     }
     resolvedUrl = row.url;
@@ -167,7 +167,7 @@ export async function GET(request, { params }) {
   if (recordMissing) {
     return new Response('Not Found', {
       status: 404,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
     })
   }
 
@@ -186,7 +186,7 @@ export async function GET(request, { params }) {
       // Telegram 侧不认识这个 file_id（被删/从未存在），按 404 处理，别抛内部错误
       return new Response('Not Found', {
         status: 404,
-        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
       })
     }
     let fileName = file_path.split('/').pop();
@@ -203,7 +203,7 @@ export async function GET(request, { params }) {
       // 不用 502：Cloudflare 会把函数返回的 502/504 换成自家的错误页，丢正文
       return new Response('Upstream error', {
         status: 500,
-        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
       })
     }
 
@@ -217,7 +217,7 @@ export async function GET(request, { params }) {
       // 浏览器缓存 1 小时；边缘缓存交给下面的 Cache API（按 file_id 作键）
       // 用 CDN-Cache-Control 明确禁止 CDN 再按 URL 缓存一层，否则路径被回收后会拿到旧图
       "CDN-Cache-Control": "no-store",
-      "Cache-Control": inline ? "public, max-age=3600" : "no-store"
+      "Cache-Control": inline ? "private, max-age=60" : "no-store"
     };
     const response_img = new Response(fileBuffer, { headers: responseHeaders });
 
@@ -230,7 +230,7 @@ export async function GET(request, { params }) {
   } catch (error) {
     return new Response('Internal error', {
       status: 500,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
     })
   }
 

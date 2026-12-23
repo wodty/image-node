@@ -331,7 +331,7 @@ print(r.json()["url"])`}
           </div>
           <ul className="t-sub space-y-1.5 text-[12.5px] leading-relaxed">
             <li>· 流水号只增不减，删掉记录后重新上传不会复用旧号，同一条链接不会先后指向两张图。</li>
-            <li>· 图片/视频响应带 <code className="font-mono">Cache-Control: max-age=3600</code>，边缘缓存按 file_id 命中，内容是天然不可变的。</li>
+            <li>· 图片/视频响应带 <code className="font-mono">Cache-Control: private, max-age=60</code>，边缘缓存按 file_id 命中，内容是天然不可变的。</li>
             <li>· 记录被删除后直链立即 404；被判为色情（rating=3）的图在站外访问会 302 到拦截图。</li>
           </ul>
         </Section>

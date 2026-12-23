@@ -101,7 +101,7 @@ export async function GET(request, { params }) {
   if (known === false) {
     return new Response('Not Found', {
       status: 404,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...corsHeaders },
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders },
     });
   }
 
@@ -119,14 +119,14 @@ export async function GET(request, { params }) {
     const info = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/getFile?file_id=${fileId}`);
     const infoJson = await info.json();
     if (!infoJson.ok) {
-      return new Response('Not Found', { status: 404, headers: corsHeaders });
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store', ...corsHeaders } });
     }
     const filePath = infoJson.result.file_path;
 
     const res = await fetch(`https://api.telegram.org/file/bot${env.TG_BOT_TOKEN}/${filePath}`);
     if (!res.ok) {
       // 502 会被 Cloudflare 换成自家错误页，这里用 500 保住正文
-      return new Response('Upstream error', { status: 500, headers: corsHeaders });
+      return new Response('Upstream error', { status: 500, headers: { 'Cache-Control': 'no-store', ...corsHeaders } });
     }
 
     const buffer = await res.arrayBuffer();
@@ -137,7 +137,7 @@ export async function GET(request, { params }) {
       headers: {
         'Content-Type': contentType,
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=604800',
+        'Cache-Control': 'private, max-age=300',
         'CDN-Cache-Control': 'no-store',
       },
     });
