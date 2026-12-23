@@ -4,7 +4,9 @@
 # 线上部署不需要这个文件：Pages 项目在控制台里配 D1 绑定（变量名 IMG）即可。
 
 name = "image-node"
-compatibility_date = "2024-09-23"
+# 日期 ≥ 2026-08-04 时 Node 兼容默认开启，下面的 nodejs_compat 写上也无害；
+# 若把日期改到 2024-09-23 ~ 2026-08-03 之间，则 nodejs_compat 变成必须项，缺了会返回 no-nodejs_compat 错误页。
+compatibility_date = "2026-09-02"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = ".vercel/output/static"
 

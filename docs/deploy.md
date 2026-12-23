@@ -171,11 +171,42 @@ openssl rand -hex 32
 
 同一页 `设置` → `函数` → `兼容性标志`（Compatibility flags）：
 
-- `生产环境` 添加 **`nodejs_compat`**（Next.js 运行时依赖 Node 兼容层，缺了构建/运行都会挂）
-- `预览环境` 建议同样添加
-- `兼容性日期`（Compatibility date）：填 `2024-09-23` 或更晚的日期
+| 项 | 填什么 |
+| --- | --- |
+| `生产环境` 标志 | `nodejs_compat` |
+| `预览环境` 标志 | `nodejs_compat`（建议与生产一致） |
+| `兼容性日期`（Compatibility date） | `2026-09-02`（或任意 ≥ `2026-08-04` 的日期） |
 
-> `nodejs_compat` 的可用性依赖兼容性日期足够新。填了很早的日期（例如 2022 年）会出现"标志加了但不生效"的情况，直接写 `2024-09-23` 最稳。
+### 这个标志到底是不是必须的
+
+它**不是无条件必须**，取决于兼容性日期。Cloudflare 的规则是：
+
+| 兼容性日期 | `nodejs_compat` | 结果 |
+| --- | --- | --- |
+| ≥ `2026-08-04` | 默认开启，可写可不写 | 能跑。已设了 flag 的项目不必删，官方明确向后兼容 |
+| `2024-09-23` ~ `2026-08-03` | **必须显式加** | 不加就报错 |
+| ≤ `2024-09-22` | 需 `nodejs_compat` + `nodejs_compat_v2` | 只加一个会缺 v2 行为 |
+
+关于"报错"，要说清它长什么样：
+
+- **构建阶段不会因为缺这个标志失败**。`@cloudflare/next-on-pages` 在构建时只做一件事——把 Cloudflare 自带的一个错误页复制到产物里（`cdn-cgi/errors/no-nodejs_compat.html`），并不会去校验你的 flag。
+- **报错发生在访问时**：Worker 一加载就撞上缺失的 Node API（`process`、`Buffer`、`AsyncLocalStorage`），请求被替换成那个 `no-nodejs_compat` 错误页。表现是「部署成功、一打开就报错/白屏」，很容易被误判成代码问题或 D1 问题。
+
+所以最省心的组合是：**日期填新（≥ 2026-08-04）＋ 标志照写**。两边都成立时不会互相冲突，且以后有人把日期改回旧值也不会把站点弄挂。
+
+### 事后核对线上到底配了什么
+
+控制台看不全时，用 API 直接看项目实际生效值：
+
+```bash
+curl -s -H "Authorization: Bearer $CF_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/pages/projects/<项目名>" \
+  | grep -o '"compatibility_date":"[^"]*"\|"compatibility_flags":\[[^]]*\]'
+```
+
+返回 `compatibility_flags: []` 且 `compatibility_date` ≥ `2026-08-04` → 说明走的是"默认开启"，正常。
+返回 `compatibility_flags: []` 且日期落在 `2024-09-23` ~ `2026-08-03` → 一定会有 `no-nodejs_compat` 错误页，把 flag 补上再重试部署。
+
 
 ---
 
@@ -350,7 +381,8 @@ curl -X POST https://image.example.com/api/admin/import \
 
 | 现象 | 原因与处理 |
 | --- | --- |
-| 构建失败，日志提示 `nodejs_compat` | 第 6 步的兼容性标志没加，或兼容性日期太旧 |
+| 构建失败，日志提示 `nodejs_compat` | 兼容性标志/日期没设对；也先确认构建命令与输出目录是否与 §3 一致 |
+| 部署成功，但一打开就白屏/报错，地址变成 `cdn-cgi/errors/no-nodejs_compat` | 兼容性日期落在 `2024-09-23`~`2026-08-03` 且没加 `nodejs_compat`；补标志（或把日期改到 ≥ `2026-08-04`）后重试部署 |
 | 构建成功但首页 500 | 三连查：生产环境变量齐不齐 → D1 绑定名是否严格为 `IMG` → `nodejs_compat` 加了有没有重试部署 |
 | 上传 500，提示 `TG_BOT_TOKEN is not Set` | 变量加在了预览环境；或加完没重试部署 |
 | 上传 400 `no file` | `multipart/form-data` 字段名必须是 `file` |
