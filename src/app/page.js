@@ -616,6 +616,11 @@ export default function Home() {
         {/* 结果 */}
         {uploadedImages.length > 0 && (
           <section className="mt-8">
+            {uploadedImages.some(i => Number(i.rating_index) === 3) && (
+              <div className="mb-4 rounded-xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-700">
+                有 {uploadedImages.filter(i => Number(i.rating_index) === 3).length} 张图被鉴黄判定为敏感：文件已保存，但不会出现在展示墙，直链会返回拦截图。可在后台用「屏蔽/上墙」开关调整。
+              </div>
+            )}
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <div className="t-faint mr-2 text-[11px] tracking-[0.22em]">OUTPUT</div>
               {[
