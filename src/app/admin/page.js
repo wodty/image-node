@@ -33,6 +33,44 @@ export default function Admin() {
   });
   const [testingMod, setTestingMod] = useState(false);
   const [modResult, setModResult] = useState(null);
+  const [tgMenu, setTgMenu] = useState({ text: '打开图床', url: 'https://image.scy.cc.cd' });
+  const [tgMenuBusy, setTgMenuBusy] = useState(false);
+  const [tgCurrent, setTgCurrent] = useState(null);
+
+  const loadTgMenu = async () => {
+    try {
+      const res = await fetch('/api/admin/tg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'inspect' }) });
+      const data = await res.json();
+      if (data?.success && data.menu_button) {
+        setTgCurrent(data.menu_button);
+        if (data.menu_button.type === 'web_app' && data.menu_button.web_app?.url) {
+          setTgMenu({ text: data.menu_button.text || '打开图床', url: data.menu_button.web_app.url });
+        }
+      }
+    } catch (_) {}
+  };
+
+  const saveTgMenu = async (reset = false) => {
+    setTgMenuBusy(true);
+    try {
+      const res = await fetch('/api/admin/tg', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reset ? { action: 'setMenuButton', url: '' } : { action: 'setMenuButton', url: tgMenu.url, text: tgMenu.text }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        toast.success(reset ? '已恢复 Telegram 默认菜单按钮' : 'Telegram 菜单按钮已更新');
+        loadTgMenu();
+      } else {
+        toast.error(data?.message || '设置失败');
+      }
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setTgMenuBusy(false);
+    }
+  };
 
   const getListdata = useCallback(async (page, size = pageSize, query = searchQuery, v = view) => {
     setLoading(true)
@@ -67,6 +105,10 @@ export default function Admin() {
   useEffect(() => {
     getListdata(currentPage)
   }, [currentPage, view, pageSize]);
+
+  useEffect(() => {
+    if (showSettings) loadTgMenu();
+  }, [showSettings]);
 
   const handleNextPage = () => {
     const nextPage = currentPage + 1;
@@ -441,6 +483,34 @@ export default function Admin() {
                     ) : null}
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--line-soft)' }}>
+              <div className="t-faint mb-2 text-[11px] tracking-[0.26em]">TELEGRAM 菜单</div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div>
+                  <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">按钮文字</label>
+                  <input className="field w-full" value={tgMenu.text} onChange={(e) => setTgMenu({ ...tgMenu, text: e.target.value })} placeholder="打开图床" />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">打开的网址（需 HTTPS）</label>
+                  <input className="field w-full" value={tgMenu.url} onChange={(e) => setTgMenu({ ...tgMenu, url: e.target.value })} placeholder="https://image.scy.cc.cd" />
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button className="btn btn-primary h-8 text-[11px]" onClick={() => saveTgMenu(false)} disabled={tgMenuBusy}>
+                  {tgMenuBusy ? '设置中…' : '设置菜单按钮'}
+                </button>
+                <button className="btn btn-ghost h-8 text-[11px]" onClick={() => saveTgMenu(true)} disabled={tgMenuBusy}>
+                  恢复默认
+                </button>
+                <span className="t-faint text-[11px]">
+                  当前：{tgCurrent ? (tgCurrent.type === 'web_app' ? `Web App「${tgCurrent.text}」` : `默认（${tgCurrent.type}）`) : '读取中…'}
+                </span>
+              </div>
+              <div className="t-faint mt-2 text-[11px] leading-relaxed">
+                只作用于图床所在的这个 Telegram 会话：改完后打开该会话，输入框左侧的按钮会直接打开图床网页。
               </div>
             </div>
 
