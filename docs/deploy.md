@@ -24,7 +24,7 @@
 ```
 /newbot
 → 依次输入机器人名称、用户名（需以 bot 结尾）
-→ 拿到形如 8287107082:AAFu2m2drP3... 的 Token
+→ 拿到形如 1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 的 Token
 ```
 
 这个字符串就是 `TG_BOT_TOKEN`。
@@ -67,14 +67,18 @@ https://api.telegram.org/bot<TG_BOT_TOKEN>/getUpdates
 Cloudflare 控制台 → `存储和数据库` → `D1 SQLite` → `创建`
 
 - 名称随意，例如 `IMG`
-- 创建后在 `控制台` 标签里执行建表脚本：把仓库根目录 `tgimglog.sql` 的内容整段粘进去执行
-
-> ⚠️ `tgimglog.sql` 开头是 `DROP TABLE IF EXISTS`，**在已有数据的库上执行会清空索引**。已有数据的库不要跑这个脚本，只建缺失的表即可。
+- 创建后在 `控制台` 标签里执行建表脚本：把仓库根目录 `schema.sql` 的内容整段粘进去执行（脚本全是 `CREATE ... IF NOT EXISTS`，可重复执行；不执行也能跑，应用会按需建表补列）
 
 数据结构：
 
-- `imginfo`：上传索引（`url` / `ip` / `referer` / `rating` / `total` / `time`）
-- `tgimglog`：访问与上传日志
+| 表 | 用途 |
+| --- | --- |
+| `imginfo` | 上传索引：`url` / `ip` / `referer` / `rating` / `total` / `time` / `ext` / `code` / `preview_id` / `hash` |
+| `code_seq` | 每日流水号计数器（只增不减，避免删记录后重号） |
+| `tgimglog` | 访问与上传日志 |
+| `site_config` | 站点设置（站点名、Logo、底部提示、鉴黄、限频等，后台可改） |
+| `admin_ops` | 后台操作留痕（屏蔽/恢复、删除、导入） |
+| `rate_hit` | 上传限频计数桶（按 IP 的分钟/小时窗口） |
 
 ---
 
@@ -102,7 +106,7 @@ Cloudflare 控制台 → `存储和数据库` → `D1 SQLite` → `创建`
 
 | 变量 | 示例 | 类型 |
 | --- | --- | --- |
-| `TG_BOT_TOKEN` | `8287107082:AAFu2m2...` | 机密 |
+| `TG_BOT_TOKEN` | `1234567890:AAxxxxxxxx...` | 机密 |
 | `TG_CHAT_ID` | `-1001234567890` | 机密 |
 | `BASIC_USER` | `admin` | 文本 |
 | `BASIC_PASS` | 强密码 | 机密 |

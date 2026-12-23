@@ -17,6 +17,8 @@
 - **近期展示墙**：首页瀑布缩略图展示最近 20 张上传（数量可配），点缩略图直接复制直链，被判为色情的自动隐藏
 - **可开关的鉴黄**：接入 Sightengine 免费额度，命中色情即标记并拦截访问，未配置时不影响上传
 - **第三方上传接口**：`POST /api/upload`，支持可选的 `x-api-key` 鉴权，方便脚本 / 图床上传工具对接
+- **上传防护**：按 IP 做每分钟 / 每小时限频（后台可调，0 = 关闭），超限返回 `429` + `Retry-After`；同一份内容按 SHA-256 预判，直接复用首次链接，不重复占频道与流水号
+- **可追溯**：屏蔽、恢复、删除、导入等后台动作写入「操作记录」，带操作 IP 与时间
 - **明暗双主题**：默认亮色科技风，右上角一键切换，偏好写入 localStorage
 - **零服务器**：全部跑在 Cloudflare 免费额度内（Pages + D1 + Telegram Bot API）
 
@@ -49,7 +51,7 @@ D1 两张表（`tgimglog.sql`）：
 完整步骤（含 Cloudflare 面板逐项设置、环境变量、D1 绑定、自定义域）见 **[docs/deploy.md](./docs/deploy.md)**。最简版本：
 
 1. 找 [@BotFather](https://t.me/BotFather) 建机器人，拿 `TG_BOT_TOKEN`；新建一个频道，把机器人设为管理员，拿频道 `TG_CHAT_ID`
-2. Cloudflare 建 D1 数据库，执行 `tgimglog.sql`
+2. Cloudflare 建 D1 数据库，执行 `schema.sql`（幂等，可重复执行；不执行也能跑，应用会按需建表）
 3. Pages 连接本仓库，构建命令 `npx @cloudflare/next-on-pages@1`，输出目录 `.vercel/output/static`
 4. 配置环境变量（见下表），绑定 D1，变量名必须是 `IMG`
 5. 首次部署完成后访问 `/login`，用 `BASIC_USER` / `BASIC_PASS` 登录后台
@@ -65,6 +67,9 @@ D1 两张表（`tgimglog.sql`）：
 | `SECRET` | 是 | NextAuth 会话签名密钥，随便一串长随机字符 |
 | `ENABLE_AUTH_API` | 否 | 是否开启访客密码验证，默认 `false`（即免登录上传） |
 | `REGULAR_USER` / `REGULAR_PASS` | 否 | 开启访客验证时的访客账号 |
+| `UPLOAD_API_KEY` | 否 | 第三方上传接口的密钥（`x-api-key` / `Authorization: Bearer` / `?key=` 都认）；不配则匿名可传 |
+
+示例文件见 `.env.example`。D1 绑定名必须是 `IMG`，写死在代码里。
 
 ## 接口
 
@@ -82,13 +87,21 @@ D1 两张表（`tgimglog.sql`）：
 | GET | `/api/thumb/<file_id>` | 公开 | 预览图的老格式入口 |
 | POST | `/api/admin/list` | 后台 | 列表，body `{ page, query, limit }`，`limit` ∈ 10/20/50/100 |
 | POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ urls: [] }` |
-| DELETE | `/api/admin/delete` | 后台 | 单条删除，body `{ name }` |
-| PUT | `/api/admin/block` | 后台 | 设置屏蔽状态，body `{ name, rating }` |
+| DELETE | `/api/admin/delete` | 后台 | 单条删除，body 里给 `name`（分级路径）、`id`、`url` 或 `code` 之一 |
+| PUT | `/api/admin/block` | 后台 | 设置屏蔽状态，body `{ name, rating }`（rating=3 屏蔽、1 恢复） |
+| POST | `/api/admin/import` | 后台 | 补录索引，body `{ rows: [{ url, time, ip, referer, rating, total, code, ext, preview_id }] }`，单次 ≤ 200 条，按 `url` 去重 |
 | POST | `/api/admin/log` | 后台 | 访问日志，body `{ page, query }` |
+| POST | `/api/admin/ops` | 后台 | 操作记录，body `{ page, query }` |
+| GET | `/api/admin/thumb?name=...` | 后台 | 后台取图代理，`name` 可填分级路径或 file_id，加 `&raw=1` 取原图、支持 Range（视频拖动） |
+| GET | `/api/admin/tg` | 后台 | 探测 Telegram 连通性与频道信息 |
 | GET | `/api/admin/ip` | 后台 | 当前请求 IP 归属信息 |
 | GET | `/api/admin/config` | 后台 | 读取站点配置 |
-| PUT | `/api/admin/config` | 后台 | 保存站点配置，body `{ site_name, site_tagline, logo_url, footer_notice, mod_provider, mod_key, mod_threshold, wall_limit }` |
-| POST | `/api/admin/purge` | 后台 | 清空数据，body `{ target: "imginfo"｜"tgimglog"｜"all", confirm: "PURGE" }` |
+| PUT | `/api/admin/config` | 后台 | 保存站点配置，body `{ site_name, site_tagline, logo_url, footer_notice, mod_provider, mod_key, mod_threshold, mod_strict, wall_limit, rate_per_min, rate_per_hour }` |
+| POST | `/api/admin/purge` | 后台 | 清空数据，body `{ target, confirm: "PURGE" }`；`target` = `imginfo` / `tgimglog` / `admin_ops` / `code_seq` / `rate_hit` / `all`（索引+日志）/ `full`（完全初始化，保留站点设置） |
+| POST | `/api/admin/seq` | 后台 | 设定某天流水号，body `{ prefix: "2026/12/23", last: 100 }` |
+| POST | `/api/admin/mod-test` | 后台 | 自测鉴黄连通性，返回 `{ ok, rating, reason }` |
+
+上传接口的额外响应字段：`dedup: true` + `msg: "3"` 表示命中内容去重（直接复用首次链接，没有新写频道）；超限时返回 `429` 并在响应头给 `Retry-After`（秒）。
 
 ## 第三方上传接入
 
@@ -110,7 +123,8 @@ curl -X POST https://你的域名/api/upload \
 - 命中阈值（默认 0.6）的图片会写入 `rating=3`：展示墙自动隐藏、直链访问被拦截
 - 检测失败或额度用尽时按"未检测"处理，不上墙不过滤，也不阻断上传
 - 只检测图片，视频跳过
-| POST | `/api/admin/import` | 后台 | 补录索引，body `{ rows: [{ url, time, ip, referer, rating, total }] }`，单次 ≤ 200 条，按 `url` 去重 |
+- 「严格模式」开启后，命中直接 403 拒收、不返回链接；关闭则照常入库但不上墙、站外直链跳拦截页
+- 后台的「鉴黄检测」按钮是只读体检报告，不会改数据；单张要不要屏蔽由列表里的开关决定
 
 ## 数据备份与恢复
 
@@ -132,7 +146,8 @@ curl -X POST https://你的域名/api/admin/import \
 - **`TG_BOT_TOKEN` 不要更换**：`file_id` 是 bot 作用域内的标识，换 token 后历史直链会全部失效
 - **频道里的消息不要删除**：删消息 = `file_id` 失效，直链 404
 - **单文件 20 MB**：受 Telegram Bot API `getFile` 限制，也是项目刻意保留的上限
-- **上传接口默认无鉴权**：这是"免登录上传"的设计取舍。公开部署建议叠加 Cloudflare WAF 速率限制或 Turnstile
+- **上传接口默认无鉴权**：这是"免登录上传"的设计取舍。已内置按 IP 的限频（默认 30 次/分、600 次/时），要更严可在 Cloudflare WAF 叠加 Rate Limiting 或 Turnstile
+- **清空只动索引**：后台的 purge/批量删除只删 D1 记录，不会去删频道消息；反过来，手动删频道消息会让对应直链永久 404
 - 取图走 Bot API 回源，首字节延迟取决于 Cloudflare 到 Telegram 的网络，直链本身长期有效
 
 ## 链接与缓存约定
@@ -154,11 +169,13 @@ npm run dev          # http://localhost:3000
 ## 目录结构
 
 ```
-src/app/               页面（首页 / 登录 / 后台）
-src/app/api/           接口：上传、取图、总数、admin/*
+src/app/               页面（首页 / 登录 / 后台 / 接口文档 /api-docs）
+src/app/api/           接口：上传、取图、缩略图、总数、展示墙、admin/*
 src/components/        UI 组件（表格、灯箱、主题切换等）
+src/lib/               命名与流水号、站点设置、鉴黄、限频、操作日志
 src/middleware.js      后台路由保护
-tgimglog.sql           D1 建表脚本
+schema.sql             D1 表结构（幂等，可重复执行）
+.env.example           环境变量示例
 docs/deploy.md         部署手册
 ```
 
