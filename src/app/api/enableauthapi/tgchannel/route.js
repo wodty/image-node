@@ -2,6 +2,7 @@ export const runtime = 'edge';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { readConfig } from '@/lib/siteConfig';
 import { moderationEnabled, rateImage } from '@/lib/moderation';
+import { allocCode, ensureCodeColumn } from '@/lib/naming';
 
 
 
@@ -96,11 +97,33 @@ export async function POST(request) {
 
 		// 带后缀直链：兼容只认扩展名的客户端/论坛，实际取图仍走同一个 file_id
 		const extHint = pickExt(uploadFile.name, fileType, endpoint);
+
+		// 命名：按天分级 + 当日流水号，产出 2026/12/23/00001.jpeg 这样的路径
+		let code = '';
+		let ext = extHint;
+		if (env.IMG) {
+			try {
+				await ensureCodeColumn(env.IMG);
+				const allocated = await allocCode(env.IMG);
+				code = allocated.code;
+			} catch (error) {
+				code = '';
+			}
+		}
+		if (!ext && endpoint === 'sendPhoto') ext = 'jpeg';
+
+		const fileIdUrl = `${req_url.origin}/api/cfile/${fileData.file_id}`;
+		const prettyPath = code ? `${code}.${ext || 'bin'}` : '';
+		const prettyUrl = prettyPath ? `${req_url.origin}/api/cfile/${prettyPath}` : fileIdUrl;
+
 		const data = {
-			"url": `${req_url.origin}/api/cfile/${fileData.file_id}`,
-			"url_ext": extHint ? `${req_url.origin}/api/cfile/${fileData.file_id}.${extHint}` : `${req_url.origin}/api/cfile/${fileData.file_id}`,
-			"ext": extHint || '',
-			"code": 200,
+			"url": prettyUrl,
+			"url_ext": prettyUrl,
+			"url_fileid": fileIdUrl,
+			"path": prettyPath,
+			"code": code,
+			"ext": ext || '',
+			"status": 200,
 			"name": fileData.file_name
 		}
 		if (!env.IMG) {
@@ -129,7 +152,7 @@ export async function POST(request) {
 					}
 				}
 				const nowTime = await get_nowTime()
-				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint);
+				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code);
 
 				return Response.json({
 					...data,
@@ -238,20 +261,26 @@ const getFile = async (response) => {
 
 
 
-async function insertImageData(env, src, referer, ip, rating, time, ext) {
+async function insertImageData(env, src, referer, ip, rating, time, ext, code) {
 	try {
 		await ensureExtColumn(env);
 		await env.prepare(
-			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
-		).bind(src, referer, ip, rating, time, ext || null).run()
+			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
+		).bind(src, referer, ip, rating, time, ext || null, code || null).run()
 	} catch (error) {
-		// 老库没有 ext 列时退回只写原有字段，保证上传不失败
+		// 老库缺 code/ext 列时退回原有字段，保证上传不失败
 		try {
 			await env.prepare(
-				`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
-			).bind(src, referer, ip, rating, time).run()
+				`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
+			).bind(src, referer, ip, rating, time, ext || null).run()
 		} catch (e2) {
-			console.log('insertImageData failed:', e2?.message);
+			try {
+				await env.prepare(
+					`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
+				).bind(src, referer, ip, rating, time).run()
+			} catch (e3) {
+				console.log('insertImageData failed:', e3?.message);
+			}
 		}
 	};
 }

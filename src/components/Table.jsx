@@ -24,6 +24,9 @@ export default function Table({ data: initialData = [], onChanged }) {
         return url.startsWith("/file/") || url.startsWith("/cfile/") || url.startsWith("/rfile/") ? `${origin}/api${url}` : url;
     };
 
+    // 新记录带按天分级路径（2026/12/23/00001.jpeg）：展示/复制优先用它，老记录退回 file_id 直链
+    const displayUrl = (item) => (item && item.code ? `${origin}/api/cfile/${item.code}` : getImgUrl(item?.url || ''));
+
     const handleClickOutside = (e) => {
         if (modalRef.current && !modalRef.current.contains(e.target)) {
             setModalData(null);
@@ -233,7 +236,7 @@ export default function Table({ data: initialData = [], onChanged }) {
                                         className="t-accent max-w-[240px] cursor-pointer truncate px-3 py-2 font-mono text-[11px] hover:opacity-80"
                                         title="点击查看可复制链接"
                                     >
-                                        {item.url}
+                                        {displayUrl(item)}
                                     </td>
                                     <td className="px-3 py-2">
                                         <div className="thumb h-14 w-14">
@@ -299,10 +302,10 @@ export default function Table({ data: initialData = [], onChanged }) {
                         <div className="t-faint mb-3 text-[11px] tracking-[0.22em]">COPY LINK</div>
                         <div className="flex flex-col gap-1.5">
                             {[
-                                { text: getImgUrl(modalData.url), onClick: () => handleCopy(getImgUrl(modalData.url)) },
-                                { text: `![${modalData.url}](${getImgUrl(modalData.url)})`, onClick: () => handleCopy(`![${modalData.name}](${getImgUrl(modalData.url)})`) },
-                                { text: `<a href="${getImgUrl(modalData.url)}" target="_blank"><img src="${getImgUrl(modalData.url)}"></a>`, onClick: () => handleCopy(`<a href="${getImgUrl(modalData.url)}" target="_blank"><img src="${getImgUrl(modalData.url)}"></a>`) },
-                                { text: `[img]${getImgUrl(modalData.url)}[/img]`, onClick: () => handleCopy(`[img]${getImgUrl(modalData.url)}[/img]`) },
+                                { text: displayUrl(modalData), onClick: () => handleCopy(displayUrl(modalData)) },
+                                { text: `![${modalData.url}](${displayUrl(modalData)})`, onClick: () => handleCopy(`![${modalData.name}](${displayUrl(modalData)})`) },
+                                { text: `<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`, onClick: () => handleCopy(`<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`) },
+                                { text: `[img]${displayUrl(modalData)}[/img]`, onClick: () => handleCopy(`[img]${displayUrl(modalData)}[/img]`) },
                             ].map((item, i) => (
                                 <input
                                     key={`input-${i}`}

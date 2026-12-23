@@ -85,11 +85,39 @@ export async function OPTIONS(request) {
 
 
 export async function GET(request, { params }) {
-  const { fileId, extHint } = splitFileId(params?.name);
-  const name = fileId;
   let { env, cf, ctx } = getRequestContext();
 
-  let req_url = new URL(request.url);
+  const segments = (Array.isArray(params?.name) ? params.name : [params?.name]).filter(Boolean);
+  const joined = segments.join('/');
+
+  // 两种形态都支持：
+  //   1) 老链接 /api/cfile/<file_id>[.ext]  —— 保持 100% 兼容，不做任何跳转
+  //   2) 新路径 /api/cfile/2026/12/23/00001.jpeg —— 由 code 反查 file_id
+  let fileId;
+  let extHint = null;
+  let resolvedUrl = null; // 库里的规范记录 /cfile/<file_id>
+
+  if (segments.length > 1) {
+    const parsed = splitFileId(joined);
+    extHint = parsed.extHint;
+    const row = await lookupByCode(env.IMG, parsed.fileId);
+    if (!row) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+      })
+    }
+    resolvedUrl = row.url;
+    fileId = resolvedUrl.slice(resolvedUrl.lastIndexOf('/') + 1);
+  } else {
+    const parsed = splitFileId(joined);
+    fileId = parsed.fileId;
+    extHint = parsed.extHint;
+    resolvedUrl = `/cfile/${fileId}`;
+  }
+
+  const name = fileId;
+  const req_url = new URL(request.url);
 
   if (!env.TG_BOT_TOKEN || !env.TG_CHAT_ID) {
     return Response.json({
@@ -236,6 +264,17 @@ export async function GET(request, { params }) {
 }
 
 
+
+
+// 新的日期路径（2026/12/23/00001）→ imginfo 里的规范记录
+async function lookupByCode(DB, code) {
+  if (!DB || !code) return null;
+  try {
+    return await DB.prepare('SELECT url FROM imginfo WHERE code = ? LIMIT 1').bind(code).first();
+  } catch (error) {
+    return null;
+  }
+}
 
 
 async function getFile_path(env, file_id) {
