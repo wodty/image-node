@@ -214,7 +214,7 @@ export async function GET(request, { params }) {
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
       "Access-Control-Allow-Origin": "*",
       "Content-Type": contentType,
-      // 浏览器缓存 1 小时；边缘缓存交给下面的 Cache API（按 file_id 作键）
+      // 浏览器缓存 1 分钟；边缘缓存交给下面的 Cache API（按 file_id 作键）
       // 用 CDN-Cache-Control 明确禁止 CDN 再按 URL 缓存一层，否则路径被回收后会拿到旧图
       "CDN-Cache-Control": "no-store",
       "Cache-Control": inline ? "private, max-age=60" : "no-store"

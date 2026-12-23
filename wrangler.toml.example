@@ -1,0 +1,19 @@
+# 本地开发用的 wrangler 配置示例
+# 用法：复制为 wrangler.toml（已在 .gitignore 里忽略）后填入自己的 ID
+#   cp wrangler.toml.example wrangler.toml
+# 线上部署不需要这个文件：Pages 项目在控制台里配 D1 绑定（变量名 IMG）即可。
+
+name = "image-node"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = ".vercel/output/static"
+
+# Cloudflare 控制台 → 账号概览页右侧可复制 Account ID
+account_id = ""
+
+[[d1_databases]]
+# 代码里写死读 env.IMG，这里的 binding 必须叫 IMG
+binding = "IMG"
+database_name = "image-node"
+# D1 控制台里该库的 Database ID（不是库名）
+database_id = ""

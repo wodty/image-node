@@ -1,226 +1,387 @@
 # 部署手册
 
-从零把 image-node 部署到自己的 Cloudflare 账号 + Telegram 频道。全程免费额度内可跑完。
+从零把 image-node 部署到自己的 Cloudflare 账号 + Telegram 频道，全程在免费额度内。
 
-预计耗时 20 分钟。
+预计耗时 20 分钟。**第 1–7 步走完才能上线，第 8 步必须逐项验收。**
+
+```
+Telegram 机器人 + 频道  →  D1 数据库  →  Pages 项目  →  环境变量  →  D1 绑定 + 兼容性  →  重试部署  →  验收  →  绑域名
+      §1                     §2           §3            §4          §5–6               §7        §8       §9
+```
 
 ---
 
 ## 0. 准备
 
-- 一个 Cloudflare 账号（`Workers & Pages` 与 `D1` 免费额度足够）
-- 一个 GitHub 账号（Pages 从仓库构建）
-- 一个 Telegram 账号
-- Node.js 18+（仅本地验证用，可选）
+| 需要的 | 说明 |
+| --- | --- |
+| Cloudflare 账号 | Pages + D1 免费额度足够 |
+| GitHub 账号 | Pages 从仓库构建，需要仓库读权限 |
+| Telegram 账号 | 一个机器人 + 一个频道 |
+| Node.js 18+ | 只有本地构建/D1 命令行操作才需要，纯网页操作可跳过 |
+
+先把仓库弄到你自己的 GitHub 账号下（Fork，或新建仓库后 `git push`），默认分支保持 `main`。
 
 ---
 
-## 1. 准备 Telegram 侧
+## 1. Telegram 侧
 
 ### 1.1 建机器人，拿 Token
 
-在 Telegram 里找 [@BotFather](https://t.me/BotFather)：
+Telegram 里找 [@BotFather](https://t.me/BotFather)：
 
 ```
 /newbot
-→ 依次输入机器人名称、用户名（需以 bot 结尾）
-→ 拿到形如 1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 的 Token
+→ 输入机器人显示名（随便写）
+→ 输入用户名（必须以 bot 结尾，全局唯一）
+→ 收到 Token：1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-这个字符串就是 `TG_BOT_TOKEN`。
+这个字符串就是 `TG_BOT_TOKEN`。**它决定所有历史直链能不能取回文件，一旦上线就不要更换。**
 
 ### 1.2 建频道，把机器人设为管理员
 
-- 新建一个**频道**（公开/私有都行）
-- 频道 → 管理员 → 添加管理员 → 搜索你的机器人用户名 → 添加
-- 权限至少保留「发布消息」即可
+- 新建**频道**（公开、私有都行；不要用群组）
+- 频道 → 管理员 → 添加管理员 → 搜索机器人用户名 → 添加
+- 权限保留「发布消息」即可（删消息权限也没必要给）
 
-> 不要用群组，也不要在之后删除频道里的消息：文件本体就是频道消息，删了直链就失效。
+> 频道里的消息就是文件本体。**不要清理频道消息**，删一条就有一条直链永久失效。
 
 ### 1.3 拿频道 ID
 
-把机器人拉进频道后，在频道里随便发一条消息，然后访问：
+在频道里随便发一条消息，然后浏览器打开：
 
 ```
 https://api.telegram.org/bot<TG_BOT_TOKEN>/getUpdates
 ```
 
-在返回的 JSON 里找 `"chat":{"id":-100xxxxxxxxxx`，这个负数就是 `TG_CHAT_ID`。
+在返回的 JSON 里找：
 
-公开频道也可以用 `@channelusername` 形式。私密频道只能用数字 ID。
+```json
+"chat": { "id": -1001234567890, "title": "...", "type": "channel" }
+```
 
----
+这个负数 `-1001234567890` 就是 `TG_CHAT_ID`。
 
-## 2. 准备仓库
+- 私有频道：只能用数字 ID。
+- 公开频道：也可以用 `@channelusername` 形式。
 
-两种方式任选：
-
-- **Fork** 本仓库到自己账号（推荐，方便后续改）
-- 或下载代码后 `git push` 到你自己的新仓库
-
-仓库保持默认分支 `main`。
+`getUpdates` 返回空？把机器人从频道移除再加回来，先发消息、再刷接口；或改用 `https://api.telegram.org/bot<TOKEN>/getChat?chat_id=@channelusername`。
 
 ---
 
-## 3. 建 D1 数据库
+## 2. 建 D1 数据库
 
-Cloudflare 控制台 → `存储和数据库` → `D1 SQLite` → `创建`
+Cloudflare 控制台 → `存储和数据库`（Storage & Databases）→ `D1 SQLite` → `创建`
 
-- 名称随意，例如 `IMG`
-- 创建后在 `控制台` 标签里执行建表脚本：把仓库根目录 `schema.sql` 的内容整段粘进去执行（脚本全是 `CREATE ... IF NOT EXISTS`，可重复执行；不执行也能跑，应用会按需建表补列）
+- 数据库名：随意，例如 `image-node`（这个名字后面只在命令行导出时用到，代码里不依赖）
+- 创建后进入该库 → `控制台`（Console）标签 → 把仓库根目录 [`schema.sql`](../schema.sql) 整段粘贴 → 执行
 
-数据结构：
+脚本全部是 `CREATE ... IF NOT EXISTS`，**可以重复执行、不会删任何数据**。
+
+> 不执行也能跑：应用首次访问会按需建表、按需补列。执行脚本只是为了把结构一次建全，省去冷启动期间的建表请求。
+
+建完的 6 张表：
 
 | 表 | 用途 |
 | --- | --- |
-| `imginfo` | 上传索引：`url` / `ip` / `referer` / `rating` / `total` / `time` / `ext` / `code` / `preview_id` / `hash` |
-| `code_seq` | 每日流水号计数器（只增不减，避免删记录后重号） |
-| `tgimglog` | 访问与上传日志 |
-| `site_config` | 站点设置（站点名、Logo、底部提示、鉴黄、限频等，后台可改） |
-| `admin_ops` | 后台操作留痕（屏蔽/恢复、删除、导入） |
+| `imginfo` | 上传索引，一条记录 = 频道里的一条消息（`url` / `code` / `ext` / `preview_id` / `hash` / `rating` / `total` / `time` …） |
+| `code_seq` | 每日流水号计数器，只增不减，避免删记录后链接重号 |
+| `tgimglog` | 每次取图的访问日志 |
+| `site_config` | 站点设置（站点名、Logo、页脚、鉴黄、限频），后台可改 |
+| `admin_ops` | 后台操作留痕（屏蔽/恢复、删除、导入、鉴黄拒收） |
 | `rate_hit` | 上传限频计数桶（按 IP 的分钟/小时窗口） |
 
 ---
 
-## 4. 创建 Pages 项目
+## 3. 创建 Pages 项目
 
-控制台 → `Workers 和 Pages` → `创建` → `Pages` → `连接到 Git`
+控制台 → `Workers 和 Pages` → `创建` → `Pages` → `连接到 Git` → 选仓库 → `开始设置`。
 
-选中你的仓库，构建设置按下面填：
+构建配置：
 
-| 项 | 值 |
-| --- | --- |
-| 框架预设 | Next.js（或 None，都能用，构建命令会覆盖） |
-| 构建命令 | `npx @cloudflare/next-on-pages@1` |
-| 构建输出目录 | `.vercel/output/static` |
-| 根目录 | 留空 |
-| 环境变量（构建期） | `NODE_VERSION=20`（可选，锁 Node 大版本） |
+| 项 | 值 | 说明 |
+| --- | --- | --- |
+| 项目名 | 例如 `image-node` | 决定默认域名 `image-node.pages.dev` |
+| 生产分支 | `main` | 之后每次 push 到 main 都会自动部署 |
+| 框架预设 | `Next.js`（选 `None` 也行） | 构建命令会覆盖预设行为 |
+| 构建命令 | `npx @cloudflare/next-on-pages@1` | 必须，产出 Cloudflare 格式 |
+| 构建输出目录 | `.vercel/output/static` | 必须一字不差，注意前面的点 |
+| 根目录 | 留空 | 仓库根就是 Next 项目根 |
+| 环境变量（构建期） | `NODE_VERSION=20` | 可选，锁住 Node 大版本，避免平台升级带来意外 |
 
-保存并部署。首次构建会失败或跑不通页面，因为还缺环境变量和 D1 绑定，属正常，继续下一步。
+点「保存并部署」，等第一次构建结束。
+
+> 首次部署**页面报错是正常的**——此时还没有环境变量、没有 D1 绑定。继续第 4、5、6 步，最后统一重试部署（第 7 步）。
+> 若构建直接失败，先看日志里是不是 `next-on-pages` 提示缺少 `nodejs_compat`（第 6 步）或 Node 版本过低。
 
 ---
 
-## 5. 配置环境变量
+## 4. 配置环境变量
 
-项目 → `设置` → `变量和机密` → 生产环境，逐个添加（机密类型选「机密」）：
+项目 → `设置` → `变量和机密`（Variables and Secrets）→ **生产环境** → 逐条添加：
 
-| 变量 | 示例 | 类型 |
-| --- | --- | --- |
-| `TG_BOT_TOKEN` | `1234567890:AAxxxxxxxx...` | 机密 |
-| `TG_CHAT_ID` | `-1001234567890` | 机密 |
-| `BASIC_USER` | `admin` | 文本 |
-| `BASIC_PASS` | 强密码 | 机密 |
-| `SECRET` | 64 位随机串 | 机密 |
-| `ENABLE_AUTH_API` | `false` | 文本 |
+| 变量 | 示例 | 类型 | 必填 |
+| --- | --- | --- | --- |
+| `TG_BOT_TOKEN` | `1234567890:AAxxxx...` | 机密 | ✅ |
+| `TG_CHAT_ID` | `-1001234567890` | 机密 | ✅ |
+| `BASIC_USER` | `admin` | 文本 | ✅ |
+| `BASIC_PASS` | 你自己定的强密码 | 机密 | ✅ |
+| `SECRET` | 64 位随机串 | 机密 | ✅ |
+| `ENABLE_AUTH_API` | `false` | 文本 | 否 |
+| `REGULAR_USER` | `guest` | 文本 | 否 |
+| `REGULAR_PASS` | 访客密码 | 机密 | 否 |
+| `UPLOAD_API_KEY` | 第三方接口密钥 | 机密 | 否 |
+| `TG_WEBHOOK_SECRET` | 随机串 | 机密 | 否 |
 
-`SECRET` 生成方式：
+生成 `SECRET`：
 
 ```bash
 openssl rand -hex 32
 ```
 
-> `ENABLE_AUTH_API=false` 表示**任何人免登录即可上传**，这是本项目的默认形态。如果你要限制上传者，改成 `true` 并同时配置 `REGULAR_USER` / `REGULAR_PASS`。
+```powershell
+# Windows PowerShell 没有 openssl 时
+-join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Max 16) })
+```
+
+几个要点：
+
+- **`SECRET` 必须自己生成**。代码里没有任何兜底默认值，缺失时登录不可用；用过示例值等于把登录态交出去。
+- `ENABLE_AUTH_API=false`（默认）＝**任何人免登录可上传**，这是"公开图床"形态。要限制上传者就设 `true`，并配好 `REGULAR_USER` / `REGULAR_PASS`。
+- `UPLOAD_API_KEY` 不填＝第三方上传接口完全公开。对外提供服务时建议填上。
+- **预览环境和生产环境的变量是分开的**：只加在预览环境，访问生产域名会报 "TG_BOT_TOKEN is not Set"。
 
 ---
 
-## 6. 绑定 D1
+## 5. 绑定 D1
 
-项目 → `设置` → `函数`（或 `绑定`）→ `D1 数据库绑定` → 添加：
+项目 → `设置` → `函数`（Functions）→ `D1 数据库绑定` → `添加绑定`：
 
 | 项 | 值 |
 | --- | --- |
-| 变量名 | `IMG` ← **必须是这个，写死在代码里** |
-| D1 数据库 | 选第 3 步建的那个 |
+| 变量名 | `IMG` ← **必须一字不差，代码里写死** |
+| D1 数据库 | 选第 2 步建的库 |
+
+没有"函数"标签的旧界面，绑定在 `设置` → `绑定`（Bindings）里，操作一样。
 
 ---
 
-## 7. 兼容性标志
+## 6. 兼容性标志
 
-项目 → `设置` → `函数` → `兼容性标志`：
+同一页 `设置` → `函数` → `兼容性标志`（Compatibility flags）：
 
-- 生产环境添加 `nodejs_compat`
-- 兼容性日期填一个较新的日期（例如 `2024-09-23` 之后的任意日期）
+- `生产环境` 添加 **`nodejs_compat`**（Next.js 运行时依赖 Node 兼容层，缺了构建/运行都会挂）
+- `预览环境` 建议同样添加
+- `兼容性日期`（Compatibility date）：填 `2024-09-23` 或更晚的日期
 
-改完去 `部署` 页，找到最新一次部署点 **重试部署**，让新配置生效。
+> `nodejs_compat` 的可用性依赖兼容性日期足够新。填了很早的日期（例如 2022 年）会出现"标志加了但不生效"的情况，直接写 `2024-09-23` 最稳。
+
+---
+
+## 7. 重试部署（关键一步）
+
+环境变量、D1 绑定、兼容性标志这三类配置**不会自动进入已存在的部署**。
+
+去项目 → `部署`（Deployments）→ 找到最新一次部署 → 右侧 `...` → **重试部署**（Retry deployment）。
+
+也可以往 `main` 推一个空提交触发新构建：
+
+```bash
+git commit --allow-empty -m "chore: retrigger deploy" && git push
+```
+
+等状态变成 `成功 / success`（构建约 1–3 分钟）。
 
 ---
 
 ## 8. 验收
 
+### 8.1 网页验收
+
+打开 `https://<项目名>.pages.dev`，逐项确认：
+
+| 检查项 | 预期结果 |
+| --- | --- |
+| 首页 | 200，能看到上传区与「近期展示墙」空状态，无报错弹窗 |
+| 上传一张图 | 出现缩略图，给出三条链接（原图 / 预览 / 带后缀） |
+| 点「复制链接」后新窗口打开 | 200，`Content-Type` 是对应图片类型，地址带 `.jpeg` 等后缀 |
+| `/login` 用 `BASIC_USER` / `BASIC_PASS` 登录 | 进入 `/admin`，列表里有刚才那条记录 |
+| 后台删除该记录 | 三条链接**立即 404**（正确行为） |
+| 后台「站点设置」改站点名 → 保存 → 刷新首页 | 新名字生效并保留 |
+| `/api-docs` | 接口文档页正常渲染 |
+
+### 8.2 命令行验收
+
 ```bash
-# 首页应为 200
-curl -I https://<你的项目>.pages.dev/
+# 首页
+curl -I https://<项目名>.pages.dev/
 
-# 总数接口应返回 total 数字（0 也算正常）
-curl https://<你的项目>.pages.dev/api/total
+# 总数（0 也算正常）
+curl https://<项目名>.pages.dev/api/total
 
-# 免登录上传一张图
-curl -X POST https://<你的项目>.pages.dev/api/enableauthapi/tgchannel \
+# 免登录上传
+curl -X POST https://<项目名>.pages.dev/api/enableauthapi/tgchannel \
   -F "file=@./test.png;type=image/png"
 
-# 把返回的 url 取一次，应为 200 且 content-type 为图片
-curl -I https://<你的项目>.pages.dev/api/cfile/<file_id>
+# 用返回的 url 取图，应为 200 + 图片类型
+curl -I https://<项目名>.pages.dev/api/cfile/2026/12/23/00001.jpeg
 ```
 
-后台：访问 `/login`，用 `BASIC_USER` / `BASIC_PASS` 登录，应能看到刚才上传的记录，并可多选批量删除。
+```powershell
+# Windows PowerShell 等价写法
+curl.exe -I https://<项目名>.pages.dev/
+curl.exe https://<项目名>.pages.dev/api/total
+curl.exe -X POST https://<项目名>.pages.dev/api/enableauthapi/tgchannel -F "file=@.\test.png;type=image/png"
+curl.exe -I https://<项目名>.pages.dev/api/cfile/2026/12/23/00001.jpeg
+```
+
+> PowerShell 里 `curl` 是 `Invoke-WebRequest` 的别名，参数不兼容，必须写 `curl.exe`。
+
+### 8.3 上线前最后一遍
+
+- [ ] `SECRET` 是自己随机生成的
+- [ ] `BASIC_PASS` 不是弱密码，没有和别处复用
+- [ ] 对外公开时已开启限频（后台可调），或额外加了 WAF 限速
+- [ ] 已在后台点过「鉴黄检测」（若开启鉴黄），确认额度与密钥可用
+- [ ] 已确认 Telegram 频道里的消息不会被日常清理
 
 ---
 
 ## 9. 绑定自定义域名
 
-前提：域名已托管在同一个 Cloudflare 账号下。
+前提：域名托管在**同一个 Cloudflare 账号**。
 
-1. Pages 项目 → `自定义域` → `设置自定义域` → 输入 `image.example.com`
-2. 若域名在同一账号，控制台会提示需要一条 CNAME：
+1. Pages 项目 → `自定义域`（Custom domains）→ `设置自定义域` → 输入 `image.example.com`
+2. 按提示在 DNS 添加记录：
 
-   | 类型 | 名称 | 内容 | 代理 |
+   | 类型 | 名称 | 内容 | 代理状态 |
    | --- | --- | --- | --- |
    | CNAME | `image` | `<项目名>.pages.dev` | 已代理（橙云） |
 
-3. 到 `DNS` → `记录` 里确认/修正这条 CNAME 指向**当前项目**的 `*.pages.dev`
-4. 回到 Pages 自定义域页，状态变为 `Active` 即生效（通常 1 分钟内，证书签发再等一会）
+3. 到 `DNS` → `记录` 确认这条 CNAME 指向的是**当前项目**的 `*.pages.dev`
+4. 回到自定义域页，状态变 `Active` 即生效（证书签发通常 1–5 分钟）
 
-> 常见坑：域名从别的 Pages 项目搬过来时，CNAME 还指着旧项目的 `*.pages.dev`，此时自定义域会一直 `pending`，访问返回 522。把 CNAME 内容改成新项目的 `*.pages.dev` 即可。
+**最常见的坑**：域名以前指向别的 Pages 项目，CNAME 还挂在旧项目的 `*.pages.dev` 上。此时自定义域一直 `pending`、访问返回 522。把 CNAME 内容改成新项目的域名，删掉旧记录，再等证书签一次。
+
+域名不在 Cloudflare？把 NS 迁过来最省事；用 CNAME 接入的话证书和缓存策略都要单独配，不建议。
 
 ---
 
-## 10. 备份与恢复
+## 10. 上线之后：升级、回滚、迁移
 
-索引表 `imginfo` 丢了不会丢文件（文件还在 Telegram 频道），但所有直链会 404。建议做定期备份：
+### 10.1 升级
 
 ```bash
-npx wrangler d1 export IMG --remote --table=imginfo --output=imginfo-$(date +%F).csv
+# 本地改完
+npx next build        # 先本地构建，能提前发现语法/编译错误
+npx next lint
+git add -A            # 注意：-am 不会带上新增的未跟踪文件
+git commit -m "feat: ..."
+git push origin main
 ```
 
-需要回填时，登录后台后调补录接口（按 `url` 去重，可重复执行）：
+push 后 Pages 自动构建部署，约 1–3 分钟。到 `部署` 页确认最新一条是 `success`。
+
+- 只改代码：**不需要**动 D1。缺的列会在首次请求时自动补。
+- 改了 `schema.sql`：手动去 D1 控制台执行一次（幂等，重复跑安全）。
+- 改了环境变量/绑定/兼容性：**必须重试部署**才生效。
+
+### 10.2 回滚
+
+`部署` 页 → 找到上一个正常版本 → `...` → `回滚到此部署`。
+
+数据结构向后兼容（只加列、不删列），旧代码可以直接跑在新库上。
+
+### 10.3 清空 / 初始化站点
+
+后台有清空入口，也可以调接口（`target` ∈ `imginfo` / `tgimglog` / `admin_ops` / `code_seq` / `rate_hit` / `all` / `full`）：
+
+```bash
+curl -X POST https://image.example.com/api/admin/purge \
+  -H 'Content-Type: application/json' -b cookie.txt \
+  -d '{"target":"full","confirm":"PURGE"}'
+```
+
+`full` = 清空所有业务表，**保留 `site_config`**（站点设置不丢）。
+
+> 清 `code_seq` 会让流水号从 `00001` 重来。如果频道里还有历史消息、或 CDN 上还有缓存，**不要清 `code_seq`**，否则新旧链接会撞号。
+
+想保留索引、只重置计数，用：
+
+```bash
+curl -X POST https://image.example.com/api/admin/seq \
+  -H 'Content-Type: application/json' -b cookie.txt \
+  -d '{"prefix":"2026/12/23","last":100}'
+```
+
+### 10.4 换域名 / 换账号
+
+- **换域名**：新域名绑上后，旧链接全部失效（链接里含域名）。建议保留旧域名继续解析，或批量更新索引里的 `url` 字段前先备份。
+- **换 Cloudflare 账号**：等于重做 §2–§9，D1 需要导出再导入，Pages 项目要重建。
+- **换机器人 Token**：所有历史 `file_id` 全部失效，直链全 404。除非确认放弃历史文件，否则不要换。
+- **换频道**：旧文件仍在旧频道作用域下，新频道里没有任何历史消息，等价于从零开始；换之前先导出索引留档。
+
+---
+
+## 11. 备份与恢复
+
+`imginfo` 只是索引，文件本体在 Telegram。索引丢了文件不会丢，但所有直链会 404。
+
+```bash
+# 导出索引（需本机装 wrangler 并已 wrangler login）
+npx wrangler d1 export <库名> --remote --table=imginfo --output=imginfo-2026-12-23.csv
+```
+
+恢复走补录接口，按 `url` 去重，重复提交安全：
 
 ```bash
 curl -X POST https://image.example.com/api/admin/import \
   -H 'Content-Type: application/json' \
   -H 'Cookie: <后台会话 Cookie>' \
-  -d '{"rows":[{"url":"/cfile/AgACAgU...","time":"2026-12-22 10:00:00","ip":"restored","referer":"restored"}]}'
+  -d '{"rows":[{"url":"/cfile/AgACAgU...","time":"2026-12-22 10:00:00","code":"2026/12/22/00001","ext":"jpeg","ip":"restored","referer":"restored"}]}'
 ```
 
-单次最多 200 条，超出请分批。返回 `{ submitted, inserted }`。
+单次最多 200 条，超出分批。返回 `{ submitted, inserted }`。
 
 ---
 
-## 常见问题
+## 12. 排错
 
-**部署成功但首页 500 / 取图报错**
-检查三件事：`TG_BOT_TOKEN`、`TG_CHAT_ID` 是否配置在**生产环境**；D1 绑定变量名是否为 `IMG`；兼容性标志是否包含 `nodejs_compat` 并已重试部署。
+| 现象 | 原因与处理 |
+| --- | --- |
+| 构建失败，日志提示 `nodejs_compat` | 第 6 步的兼容性标志没加，或兼容性日期太旧 |
+| 构建成功但首页 500 | 三连查：生产环境变量齐不齐 → D1 绑定名是否严格为 `IMG` → `nodejs_compat` 加了有没有重试部署 |
+| 上传 500，提示 `TG_BOT_TOKEN is not Set` | 变量加在了预览环境；或加完没重试部署 |
+| 上传 400 `no file` | `multipart/form-data` 字段名必须是 `file` |
+| 上传 400 `only image or video allowed` | 只收图片和视频，把频道当文件盘会被拒 |
+| 上传 400 `file too large, max 20MB` | Telegram `getFile` 的硬上限，放开也没用 |
+| 上传 429 | 触发按 IP 限频，等 `Retry-After` 秒，或后台调大 `rate_per_min` / `rate_per_hour` |
+| 直链 404 | 频道消息被删了（不可恢复），或索引被删了（可用补录接口恢复） |
+| 删了记录，链接还能打开 | 先强刷/无痕排除浏览器缓存；本项目响应头是 `private, max-age=60` + `CDN-Cache-Control: no-store`，正常情况删除即 404 |
+| 取到的图是旧图 | 边缘缓存按 `file_id` 复用，加 `?raw=1` 直连 Telegram 对比 |
+| 后台登录转圈后回到 `/login` | `SECRET` 缺失或改动过（改 `SECRET` 会让所有会话立即失效，需重新登录） |
+| 后台能登录但列表空 | 数据列表空是正常的（还没上传）；上传成功仍空则检查 D1 绑定指向的库 |
+| 自定义域一直 `pending` / 访问 522 | CNAME 还指着旧项目的 `*.pages.dev`，改成当前项目 |
+| 鉴黄检测报错 | `api_user` / `api_secret` 填反或额度用尽；`mod_key` 写法需为 `user:secret` |
 
-**上传返回 500，消息里提示 TG_BOT_TOKEN 未设置**
-环境变量加在了预览环境而访问的是生产域名，或改完没有重试部署。
+---
 
-**上传返回 400 `no file`**
-`multipart/form-data` 的字段名必须是 `file`。
+## 附：本地跑完整链路
 
-**直链突然 404**
-两种可能：频道里的对应消息被删了，或 `imginfo` 里该条索引被删了。前者无解（文件已不在 Telegram），后者可用补录接口恢复。
+```bash
+npm ci
+cp .env.example .env.local     # 填 5 个必填变量
+npm run dev                    # http://localhost:3000
+```
 
-**想换机器人 Token**
-换完之后所有历史 `file_id` 都会失效，直链全部 404。除非你确认放弃历史文件，否则不要换。
+本地没有 D1 绑定时，涉及数据库的接口会退化（上传不写索引），页面仍可浏览。想连通真实 D1：
 
-**20 MB 上限能不能放开**
-Telegram Bot API 的 `getFile` 只允许下载 20 MB 以内的文件，放开也取不回来。大文件请另存 R2 或其他对象存储。
+```bash
+cp wrangler.toml.example wrangler.toml   # 填 account_id / database_id
+npm run d1                                # 建本地表
+npx @cloudflare/next-on-pages
+npx wrangler pages dev .vercel/output/static --d1 IMG=<库名>
+```
+
+> `next-on-pages` 的构建步骤依赖 bash，Windows 请在 WSL 或 Git Bash 里执行。
