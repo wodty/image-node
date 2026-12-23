@@ -2,7 +2,7 @@
 import { signOut } from "next-auth/react"
 import Table from "@/components/Table"
 import ThemeToggle from "@/components/ThemeToggle"
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ToastContainer, toast } from "react-toastify";
 import Link from 'next/link'
 
@@ -75,7 +75,9 @@ export default function Admin() {
     }
   };
 
+  const reqSeq = useRef(0)
   const getListdata = useCallback(async (page, size = pageSize, query = searchQuery, v = view) => {
+    const seq = ++reqSeq.current
     setLoading(true)
     try {
       const res = await fetch(`/api/admin/${v}`, {
@@ -91,6 +93,7 @@ export default function Admin() {
         })
       })
       const res_data = await res.json()
+      if (seq !== reqSeq.current) return
       if (!res_data?.success) {
         toast.error(res_data.message)
       } else {
@@ -99,9 +102,9 @@ export default function Admin() {
         setTotalPages(Math.max(1, Math.ceil((res_data.total || 0) / size)))
       }
     } catch (error) {
-      toast.error(error.message)
+      if (seq === reqSeq.current) toast.error(error.message)
     } finally {
-      setLoading(false)
+      if (seq === reqSeq.current) setLoading(false)
     }
   }, [pageSize, searchQuery, view])
 
