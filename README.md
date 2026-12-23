@@ -24,7 +24,8 @@
 - [鉴黄](#鉴黄)
 - [后台功能](#后台功能)
 - [备份、恢复与重置](#备份恢复与重置)
-- [升级与回滚](#升级与回滚)
+- [更新已有部署（升级）](#更新已有部署升级)
+- [回滚与降级](#回滚与降级)
 - [常见问题](#常见问题)
 - [本地开发](#本地开发)
 - [目录结构](#目录结构)
@@ -472,12 +473,149 @@ curl -X POST https://你的域名/api/admin/purge \
 
 ---
 
-## 升级与回滚
+## 更新已有部署（升级）
 
-- **升级**：改代码 → `git push origin main` → Pages 自动构建部署（约 2–3 分钟）。新版本只改代码时**不需要**动 D1，缺的列会在首次请求时自动 `ALTER TABLE` 补齐。
-- **回滚**：Pages → `部署` 页 → 找到上一个正常版本 → `回滚到此部署`。D1 结构是向后兼容的（只加列不删列），旧代码能在新库上跑。
-- **改了环境变量或绑定**：必须点一次「重试部署」才生效。
-- **改了 `schema.sql`**：手动在 D1 控制台执行；脚本是幂等的，重复跑不会清数据。
+新版本通常只改代码，不动数据。升级的本质就是：**把新代码重新构建部署一次**。D1 结构向后兼容，不会因为升级删你的记录。
+
+### 先确认你是哪种部署方式
+
+| 你的部署方式 | 该看哪一节 |
+| --- | --- |
+| Cloudflare Pages 连了 GitHub 仓库（最常见） | §A 同步上游并推送，自动构建 |
+| 本地 `wrangler pages deploy` 手工上传 | §B 本地构建再上传 |
+| 只在本机 `next dev` 跑着玩 | 拉代码 + `npm ci` 即可，不涉及线上 |
+
+一直没动过的部署，升级不需要重做建库、建频道、建 Pages 项目那套流程。
+
+### §A GitHub 集成：同步上游，推送构建
+
+1. **同步上游代码**
+
+   - 自己 fork 的：仓库页点 `Sync fork` → `Update branch`；或本地
+     ```bash
+     git remote add upstream https://github.com/xinya585/image-node.git
+     git fetch upstream
+     git merge upstream/main
+     ```
+   - 直接 clone 的：`git pull origin main`
+
+2. **看这次到底改了什么**（决定要不要动 D1、要不要补变量）
+
+   ```bash
+   git log --oneline -10
+   git diff HEAD@{1} -- .env.example schema.sql package.json
+   ```
+
+   - `.env.example` 多了条目 → 去 Pages 补变量，见 §环境变量变更
+   - `schema.sql` 有变化 → 按 §D1 侧要做什么 处理
+   - `package.json` / lock 变化 → 不用管，构建时会自动装依赖
+
+3. **本地先构建一遍**（强烈建议，能提前暴露编译错误）
+
+   ```bash
+   npm ci
+   npx next lint
+   npx next build
+   ```
+
+   `next-on-pages` 在 Windows 原生环境跑不起来（会 `spawn bash ENOENT`），本地验到 `next build` 通过就够，真正的 edge 构建交给 Cloudflare。
+
+4. **推送**
+
+   ```bash
+   git add -A        # 注意 -am 不会带上新增的未跟踪文件
+   git commit -m "chore: sync upstream"
+   git push origin main
+   ```
+
+5. **等构建完成**：Pages → 你的项目 → `部署`，最新一条的 `queued / initialize / clone_repo / build / deploy` 五个阶段全部 `success`，一般 1–3 分钟。失败就点进去看日志，不要在线上留半成品。
+
+6. **验收**：照 §升级后自检 跑一遍。
+
+7. **出问题先回滚**：见 §回滚与降级，不要边在线上试边改。
+
+### §B 手工 wrangler 上传
+
+```bash
+git pull origin main
+npm ci
+npx @cloudflare/next-on-pages@1     # 产出 .vercel/output/static
+npx wrangler pages deploy .vercel/output/static --project-name <你的项目名>
+```
+
+需在 Linux / macOS / WSL 下执行。重新上传不会丢环境变量和 D1 绑定，它们挂在 Pages 项目上，不跟着产物走。
+
+### D1 侧要做什么
+
+多数升级**什么都不用做**，代码会自己补：
+
+| 对象 | 升级时是否自动处理 |
+| --- | --- |
+| `imginfo` 的新列 `ext` / `code` / `preview_id` / `hash` | 自动 `ALTER TABLE ADD COLUMN`（首次请求时补） |
+| `code_seq` / `admin_ops` / `rate_hit` / `site_config` 表 | 自动 `CREATE TABLE IF NOT EXISTS` |
+| `imginfo.rating`（老库可能没有这一列） | **不会自动补**，见下 |
+| 索引 `idx_imginfo_time` / `idx_imginfo_code` / `idx_imginfo_hash` | 不自动建，建议顺手补 |
+
+如果是从更早的版本升上来、`imginfo` 里还没有 `rating` 列，后台列表和取图会报 `no such column: rating`。升级前先在 D1 控制台执行：
+
+```sql
+ALTER TABLE imginfo ADD COLUMN rating INTEGER;
+```
+
+不确定自己缺哪些列，直接整段跑一遍仓库里的 `schema.sql`：全脚本都是 `CREATE ... IF NOT EXISTS`，幂等，重复执行不会删数据，还会把索引补齐。两种执行方式任选：
+
+- D1 控制台 → 你的库 → 控制台，粘贴 `schema.sql` 全文执行
+- `npx wrangler d1 execute <库名> --remote --file=./schema.sql`
+
+索引对几百条数据无所谓，上万条后列表和按 `code` 查链接的差别就很明显，所以即使不报错也建议补一次。
+
+### 环境变量变更
+
+Pages 的环境变量不跟着代码走，新版本用到的新变量必须自己加：
+
+1. 对比 `.env.example` 与线上已有清单（Pages → 设置 → 变量和机密）
+2. 缺的补上；**生产环境和预览环境是两套**，线上跑生产就至少要在生产里配
+3. 加完必须点一次「重试部署」才生效——改变量本身不触发部署
+
+两条红线：`TG_BOT_TOKEN` 换了历史直链全部作废；`SECRET` 换了所有人后台登录态失效（重新登录即可，数据不受影响）。
+
+### 兼容性日期与标志
+
+`compatibility_date` / `compatibility_flags` 是 Pages 项目级设置，不会因为代码更新而变化。新版本如果要求更高的兼容性日期，要去 Pages → 设置 → 运行时 手动对齐，再重试部署。判断标准见 [部署上线](#部署上线) 的 §5。
+
+### 升级后自检
+
+```bash
+SITE=https://你的域名
+
+curl -s -o /dev/null -w '%{http_code}\n' $SITE/           # 200
+curl -s $SITE/api/total                                   # {"success":true,...,"total":N}
+curl -s -o /dev/null -w '%{http_code}\n' $SITE/api-docs   # 200
+
+curl -s -F 'file=@./test.jpg' $SITE/api/upload            # 拿到 url
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$SITE<上一步返回的 url>"
+```
+
+浏览器再确认四件事：首页展示墙出图正常；`/admin` 数据列表能翻页、快速连点不白屏；点缩略图能开大图；后台「站点设置 → 测试鉴黄」返回连通。
+
+### 升级常见故障
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| 构建失败 | 依赖或语法问题，或新增文件没提交 | 看构建日志，本地 `next build` 复现 |
+| 部署 success 但整站 500 | 漏环境变量、D1 绑定名不是 `IMG`、变量只加在预览环境 | 补齐后重试部署 |
+| 打开跳到 `cdn-cgi/errors/no-nodejs_compat` | 兼容性日期在 2024-09-23 ~ 2026-08-03 之间却没加 `nodejs_compat` | 补标志，或把日期改到 `2026-09-02` |
+| 后台列表 / 取图报 `no such column` | 老库缺列（典型是 `rating`） | 执行 `schema.sql` 或对应 `ALTER TABLE` |
+| 样式错乱、还是旧版界面 | 浏览器或 CDN 缓存 | 硬刷新；确认响应头没被改成可缓存 |
+| 历史直链全部 404 | 换过 `TG_BOT_TOKEN` / 频道，或频道消息被删 | 无法恢复，见 §安全边界与已知限制 |
+
+---
+
+## 回滚与降级
+
+1. **回滚代码**：Pages → 你的项目 → `部署` → 找到上一个正常版本 → `...` → `回滚到此部署`。秒级生效，不需要重新构建，GitHub 集成和手工上传的部署都走这里。
+2. **数据不用回滚**：表结构只加列、不删列，旧代码能直接跑在新库上；升级时自动补过的列留在库里不影响运行。
+3. **回滚后仍 500**：确认环境变量、D1 绑定、兼容性日期是不是被新版本改过，对照 `.env.example` 与 [部署上线](#部署上线) 的 §4、§5 逐项核一遍。
 
 ---
 

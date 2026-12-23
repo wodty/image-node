@@ -301,28 +301,105 @@ curl.exe -I https://<项目名>.pages.dev/api/cfile/2026/12/23/00001.jpeg
 
 ## 10. 上线之后：升级、回滚、迁移
 
-### 10.1 升级
+### 10.1 更新已有部署
+
+已经上线过一次的站点，升级不用重做 §1–§9 的任何一步：频道、D1 库、Pages 项目、环境变量、绑定全都留着，只有代码换新。
+
+#### 第 1 步：拿到新代码
 
 ```bash
-# 本地改完
-npx next build        # 先本地构建，能提前发现语法/编译错误
+# 自己 fork 的（推荐这条）
+git remote add upstream https://github.com/xinya585/image-node.git   # 只需一次
+git fetch upstream
+git merge upstream/main
+
+# 直接 clone 的
+git pull origin main
+```
+
+不想用命令行，也可以在 GitHub 仓库页点 `Sync fork` → `Update branch`，效果一样。
+
+#### 第 2 步：判断这次要不要动数据库和变量
+
+```bash
+git log --oneline -10
+git diff HEAD@{1} -- .env.example schema.sql package.json
+```
+
+| diff 里出现了什么 | 要做什么 |
+| --- | --- |
+| `.env.example` 新增条目 | 去 Pages → 设置 → 变量和机密 补上，然后重试部署（见第 4 步） |
+| `schema.sql` 有改动 | 按第 3 步执行一次（幂等，安全） |
+| `package.json` / lock 变化 | 什么都不用做，构建时会自动装依赖 |
+| 以上都没有 | 纯代码升级，直接进第 3 步 |
+
+#### 第 3 步：数据库迁移（多数情况可跳过）
+
+代码自身会在首次请求时补：`imginfo` 的 `ext` / `code` / `preview_id` / `hash` 四列，以及 `code_seq` / `admin_ops` / `rate_hit` / `site_config` 四张表。
+
+不会自动补的只有两类，需要手动处理（下面两条命令任选其一；直接跑 `schema.sql` 会一次性补全，含索引）：
+
+```sql
+-- 老库可能缺这一列，缺了后台列表和取图会报 no such column: rating
+ALTER TABLE imginfo ADD COLUMN rating INTEGER;
+```
+
+```bash
+# 索引不会自动建；全脚本幂等，重复执行不会删数据
+npx wrangler d1 execute <库名> --remote --file=./schema.sql
+```
+
+也可以在 D1 控制台整段粘贴 `schema.sql` 执行。数据量上万时索引差别明显，建议顺手补。
+
+#### 第 4 步：构建并部署
+
+GitHub 集成（Pages 连了仓库）：
+
+```bash
+npm ci
 npx next lint
-git add -A            # 注意：-am 不会带上新增的未跟踪文件
-git commit -m "feat: ..."
+npx next build      # 可选但强烈建议，本地先暴露编译错误
+git add -A          # 注意：-am 不会带上新增的未跟踪文件
+git commit -m "chore: sync upstream"
 git push origin main
 ```
 
-push 后 Pages 自动构建部署，约 1–3 分钟。到 `部署` 页确认最新一条是 `success`。
+push 后自动构建，1–3 分钟。到 Pages → 你的项目 → `部署`，确认最新一条五个阶段全绿。
 
-- 只改代码：**不需要**动 D1。缺的列会在首次请求时自动补。
-- 改了 `schema.sql`：手动去 D1 控制台执行一次（幂等，重复跑安全）。
-- 改了环境变量/绑定/兼容性：**必须重试部署**才生效。
+手工 wrangler 上传（需 Linux / macOS / WSL，Windows 原生不行）：
+
+```bash
+git pull origin main
+npm ci
+npx @cloudflare/next-on-pages@1
+npx wrangler pages deploy .vercel/output/static --project-name <你的项目名>
+```
+
+改了环境变量、D1 绑定或兼容性设置，**必须点一次「重试部署」**才生效——这三类改动本身不会触发部署。
+
+#### 第 5 步：验收到能用的程度
+
+```bash
+SITE=https://你的域名
+curl -s -o /dev/null -w '%{http_code}\n' $SITE/           # 200
+curl -s $SITE/api/total                                   # success:true
+curl -s -F 'file=@./test.jpg' $SITE/api/upload            # 拿到 url
+curl -s -o /dev/null -w '%{http_code}\n' "$SITE<上一步的 url>"
+```
+
+再走一遍浏览器：首页展示墙出图、`/admin` 列表能翻页且快速连点不白屏、缩略图能开大图、后台「测试鉴黄」连通。四项都过才算升级完成。
+
+#### 第 6 步：出问题怎么退
+
+看 §10.2 回滚。原则是**先回滚再排查**，不要在线上直接改代码试。
 
 ### 10.2 回滚
 
-`部署` 页 → 找到上一个正常版本 → `...` → `回滚到此部署`。
+`部署` 页 → 找到上一个正常版本 → `...` → `回滚到此部署`。GitHub 集成和手工 `wrangler pages deploy` 的部署都在这一个列表里，秒级生效、不用重新构建。
 
-数据结构向后兼容（只加列、不删列），旧代码可以直接跑在新库上。
+数据结构向后兼容（只加列、不删列），旧代码可以直接跑在新库上，升级时自动补的列留着也不影响旧代码。
+
+回滚后仍报 500，按 §12 排错的前三条核对环境变量、D1 绑定名与兼容性设置。
 
 ### 10.3 清空 / 初始化站点
 
