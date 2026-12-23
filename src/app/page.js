@@ -476,6 +476,7 @@ export default function Home() {
               <span className="pulse-dot h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
               ONLINE
             </span>
+            <Link href="/api-docs" className="btn btn-ghost h-9 px-4 text-xs">接口文档</Link>
             <ThemeToggle />
             {renderButton()}
           </div>

@@ -248,6 +248,7 @@ export default function Admin() {
           </form>
 
           <ThemeToggle className="ml-auto md:ml-0" />
+          <Link href="/api-docs" className="btn btn-ghost h-8 text-[11px]">接口文档</Link>
           <Link href="/" className="btn btn-ghost h-8 text-[11px]">前台</Link>
           <button onClick={() => signOut({ callbackUrl: "/" })} className="btn btn-ghost h-8 text-[11px]">登出</button>
         </div>
