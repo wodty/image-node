@@ -101,13 +101,15 @@ export async function POST(request) {
 		if (!fileData || !fileData.file_id) {
 			const tgDesc = responseData?.description || 'Telegram 未返回文件信息';
 			console.log('tg upload rejected:', tgDesc);
+			// 注意：不能回 502/504——Cloudflare 会把函数返回的这两个状态替换成自己的错误页，
+			// 调用方就拿不到 message 了。文件本身不合格，用 400 更贴切。
 			return Response.json({
-				status: 502,
+				status: 400,
 				success: false,
-				code: 502,
+				code: 400,
 				message: `上传失败：${tgDesc}`,
 			}, {
-				status: 502,
+				status: 400,
 				headers: corsHeaders,
 			})
 		}

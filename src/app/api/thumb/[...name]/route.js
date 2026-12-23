@@ -119,7 +119,8 @@ export async function GET(request, { params }) {
 
     const res = await fetch(`https://api.telegram.org/file/bot${env.TG_BOT_TOKEN}/${filePath}`);
     if (!res.ok) {
-      return new Response('Upstream error', { status: 502, headers: corsHeaders });
+      // 502 会被 Cloudflare 换成自家错误页，这里用 500 保住正文
+      return new Response('Upstream error', { status: 500, headers: corsHeaders });
     }
 
     const buffer = await res.arrayBuffer();

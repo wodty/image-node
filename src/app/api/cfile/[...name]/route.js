@@ -200,8 +200,9 @@ export async function GET(request, { params }) {
     });
 
     if (!res.ok) {
+      // 不用 502：Cloudflare 会把函数返回的 502/504 换成自家的错误页，丢正文
       return new Response('Upstream error', {
-        status: 502,
+        status: 500,
         headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
       })
     }
