@@ -151,6 +151,9 @@ export async function GET(request, { params }) {
         .bind(`/cfile/${name}`).first();
       recordMissing = !exist;
     }
+    if (req_url.searchParams.has('dbg')) {
+      return Response.json({ dbg: 1, name, resolvedUrl, rating, type: typeof rating, referer: Referer, segments });
+    }
     if (rating === 3 && !(Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`)) {
       await logRequest(env, name, Referer, clientIp);
       return Response.redirect(`${req_url.origin}/img/blocked.png`, 302);
