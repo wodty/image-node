@@ -402,7 +402,7 @@ print(r.json()["url"])`}
                 <Row><Td mono>PUT</Td><Td mono>/api/admin/block</Td><Td>设置屏蔽状态，body <code className="font-mono">{`{ name, rating }`}</code></Td></Row>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/log</Td><Td>访问日志，body <code className="font-mono">{`{ page, query }`}</code></Td></Row>
                 <Row><Td mono>GET / PUT</Td><Td mono>/api/admin/config</Td><Td>读取 / 保存站点设置（站点名、Logo、底部提示、鉴黄）</Td></Row>
-                <Row><Td mono>POST</Td><Td mono>/api/admin/purge</Td><Td>清空数据，body <code className="font-mono">{`{ target, confirm: "PURGE" }`}</code></Td></Row>
+                <Row><Td mono>POST</Td><Td mono>/api/admin/purge</Td><Td>清空数据，body <code className="font-mono">{`{ target, confirm: "PURGE" }`}</code>；target 取 <code className="font-mono">imginfo</code> / <code className="font-mono">tgimglog</code> / <code className="font-mono">admin_ops</code> / <code className="font-mono">code_seq</code> / <code className="font-mono">rate_hit</code>，<code className="font-mono">all</code>=索引+日志，<code className="font-mono">full</code>=完全初始化（保留站点设置）</Td></Row>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/seq</Td><Td>设定某天流水号，body <code className="font-mono">{`{ prefix: "2026/12/23", last: 100 }`}</code></Td></Row>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/mod-test</Td><Td>自测鉴黄连通性，返回 <code className="font-mono">{`{ ok, rating, reason }`}</code></Td></Row>
               </tbody>
