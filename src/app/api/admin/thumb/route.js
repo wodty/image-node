@@ -58,7 +58,7 @@ export async function GET(request) {
         .prepare('SELECT id, url, code, ext, preview_id FROM imginfo WHERE url = ? LIMIT 1')
         .bind(`/cfile/${fileId}`)
         .first();
-      if (!row) row = { url: `/cfile/${fileId}`, code: null, ext: null, preview_id: null };
+      // 记录已删除就不再回源（与公共取图保持一致：删了就是 404）
     }
   } catch (error) {
     console.log('admin thumb lookup failed:', error?.message);

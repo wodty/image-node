@@ -153,7 +153,7 @@ curl -X POST https://你的域名/api/admin/import \
 ## 链接与缓存约定
 
 - 流水号由 `code_seq` 计数器分配，**只增不减**：删掉当天的记录后再上传不会复用旧号，避免同一个链接先后指向两张不同的图。
-- 取图响应带 `Cache-Control: public, max-age=3600`（浏览器）和 `CDN-Cache-Control: no-store`（禁止 CDN 按 URL 再缓存一层）；边缘缓存由 Cache API 按 `file_id` 作键，内容是天然不可变的，不会被新图覆盖。
+- 取图响应带 `Cache-Control: private, max-age=60`（浏览器，仅本机缓存）和 `CDN-Cache-Control: no-store`（禁止 CDN 按 URL 再缓存一层，否则带 `.jpeg` 后缀的取图路径会被当静态资源缓存住，删除后仍能访问）；边缘缓存由 Cache API 按 `file_id` 作键，内容是天然不可变的，不会被新图覆盖。
 - 排查"取到的图不对/像是旧图"时，在直链后加 `?raw=1` 可跳过边缘缓存直接回源。
 - `POST /api/admin/seq`（后台）可把某天的计数器设到指定值，body `{ "prefix": "2026/12/23", "last": 100 }`。
 
