@@ -131,6 +131,7 @@ export async function GET(request, { params }) {
         'Content-Type': contentType,
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'public, max-age=604800',
+        'CDN-Cache-Control': 'no-store',
       },
     });
     ctx.waitUntil(cache.put(cacheKey, response.clone()));

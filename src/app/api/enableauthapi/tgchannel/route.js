@@ -277,7 +277,7 @@ function pickThumbSize(photos) {
 		.filter((p) => p.file_id !== largest.file_id && p.width < largest.width)
 		.sort((a, b) => a.width - b.width);
 	if (smaller.length === 0) return null;
-	const target = 400;
+	const target = 320;
 	const picked = smaller.reduce((best, cur) =>
 		Math.abs(cur.width - target) < Math.abs(best.width - target) ? cur : best
 	);
