@@ -137,7 +137,7 @@ export async function GET(request, { params }) {
   // 缓存键按 file_id 归一化：带后缀与不带后缀两条链接共用同一份边缘缓存
   // ?raw=1 跳过边缘缓存直连 Telegram，用于排查"取到的图不对/是旧图"
   const bypassCache = req_url.searchParams.has('raw');
-  const cacheKey = new Request(`${req_url.origin}/api/cfile/${fileId}?v=4`, { method: 'GET' });
+  const cacheKey = new Request(`${req_url.origin}/api/_edgecache/v5/cfile/${fileId}`, { method: 'GET' });
   const cache = caches.default;
 
   let rating

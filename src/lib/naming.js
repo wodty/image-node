@@ -40,10 +40,41 @@ export function formatSeq(n) {
   return String(n).padStart(5, '0');
 }
 
-// 分配当天下一个流水号：取当天最大 code 再 +1
+// 分配当天下一个流水号。
+// 用 code_seq 计数器保证"只增不减"：即使删掉当天最大的记录，也不会把号重复发出去，
+// 否则同一个链接会先返回 A 图、删掉重传后又返回 B 图（边缘缓存还会留着 A）。
 export async function allocCode(db, date = new Date()) {
   const prefix = dayPrefix(date);
-  let seq = 1;
+
+  try {
+    await ensureSeqTable(db);
+    const bumped = await db
+      .prepare('UPDATE code_seq SET last = last + 1 WHERE prefix = ? RETURNING last')
+      .bind(prefix)
+      .first();
+    if (bumped && bumped.last) {
+      return { code: `${prefix}/${formatSeq(bumped.last)}`, prefix };
+    }
+
+    // 当天第一次：以已有最大号为基准，避免和历史数据撞号
+    const base = await maxSeqOfDay(db, prefix);
+    const init = base + 1;
+    await db.prepare('INSERT OR REPLACE INTO code_seq (prefix, last) VALUES (?, ?)').bind(prefix, init).run();
+    return { code: `${prefix}/${formatSeq(init)}`, prefix };
+  } catch (error) {
+    const seq = (await maxSeqOfDay(db, prefix)) + 1;
+    return { code: `${prefix}/${formatSeq(seq)}`, prefix };
+  }
+}
+
+let seqTableReady = false;
+async function ensureSeqTable(db) {
+  if (seqTableReady) return;
+  await db.prepare('CREATE TABLE IF NOT EXISTS code_seq (prefix TEXT PRIMARY KEY, last INTEGER NOT NULL)').run();
+  seqTableReady = true;
+}
+
+async function maxSeqOfDay(db, prefix) {
   try {
     const row = await db
       .prepare('SELECT code FROM imginfo WHERE code LIKE ? ORDER BY code DESC LIMIT 1')
@@ -51,12 +82,12 @@ export async function allocCode(db, date = new Date()) {
       .first();
     if (row && row.code) {
       const last = parseInt(String(row.code).split('/').pop(), 10);
-      if (Number.isFinite(last)) seq = last + 1;
+      if (Number.isFinite(last)) return last;
     }
   } catch (error) {
-    // 没有 code 列/查询失败时从 1 开始，不阻塞上传
+    // 没有 code 列/查询失败，从 0 开始
   }
-  return { code: `${prefix}/${formatSeq(seq)}`, prefix };
+  return 0;
 }
 
 // /cfile/<file_id> -> <file_id>

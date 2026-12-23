@@ -104,7 +104,7 @@ export async function GET(request, { params }) {
     return Response.redirect(`${origin}/img/blocked.png`, 302);
   }
 
-  const cacheKey = new Request(`${origin}/api/thumb/${fileId}?v=4`, { method: 'GET' });
+  const cacheKey = new Request(`${origin}/api/_edgecache/v5/thumb/${fileId}`, { method: 'GET' });
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
