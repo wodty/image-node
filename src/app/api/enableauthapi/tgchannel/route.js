@@ -190,7 +190,7 @@ export async function POST(request) {
 				let modSkipped = null;
 				const modReady = moderationEnabled(siteCfg);
 				if (existing) {
-					modSkipped = '同一张图已上传过，沿用已有评级';
+					// 同图重复上传：沿用库里评级，不重复调用鉴黄，也不重复插记录
 				} else if (fileType.startsWith('image/') && modReady) {
 					if (uploadFile.size > 12 * 1024 * 1024) {
 						modSkipped = '图片超过 12 MB，未做鉴黄';

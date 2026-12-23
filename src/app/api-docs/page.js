@@ -289,6 +289,7 @@ print(r.json()["url"])`}
                 <Row><Td mono>rating_index</Td><Td>鉴黄结果：1 正常、3 命中（不上墙 / 严格模式直接拒收）、0 未检测</Td></Row>
                 <Row><Td mono>moderation</Td><Td>鉴黄明细：命中分数 score 与阈值 threshold</Td></Row>
                 <Row><Td mono>mod_skipped</Td><Td>未检测原因：<code className="font-mono">图片超过 12 MB，未做鉴黄</code>、<code className="font-mono">视频不做鉴黄</code>，正常检测时为 null</Td></Row>
+                <Row><Td mono>dedup / msg</Td><Td>同一份内容再次上传时不新增记录，直接返回已有链接：<code className="font-mono">dedup: true</code>、<code className="font-mono">msg: "3"</code>（首次上传为 "2"）</Td></Row>
               </tbody>
             </table>
           </div>
@@ -397,7 +398,7 @@ print(r.json()["url"])`}
               <tbody>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/list</Td><Td>列表，body <code className="font-mono">{`{ page, query, limit }`}</code>，limit ∈ 10/20/50/100</Td></Row>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/batch-delete</Td><Td>批量删除，body <code className="font-mono">{`{ ids: [1,2] }`}</code></Td></Row>
-                <Row><Td mono>DELETE</Td><Td mono>/api/admin/delete</Td><Td>单条删除，body <code className="font-mono">{`{ name }`}</code></Td></Row>
+                <Row><Td mono>DELETE</Td><Td mono>/api/admin/delete</Td><Td>单条删除，body <code className="font-mono">{`{ id }`}</code> 或 <code className="font-mono">{`{ name | url | code }`}</code>；按 url/code 会删掉同 file_id 的所有记录</Td></Row>
                 <Row><Td mono>PUT</Td><Td mono>/api/admin/block</Td><Td>设置屏蔽状态，body <code className="font-mono">{`{ name, rating }`}</code></Td></Row>
                 <Row><Td mono>POST</Td><Td mono>/api/admin/log</Td><Td>访问日志，body <code className="font-mono">{`{ page, query }`}</code></Td></Row>
                 <Row><Td mono>GET / PUT</Td><Td mono>/api/admin/config</Td><Td>读取 / 保存站点设置（站点名、Logo、底部提示、鉴黄）</Td></Row>
