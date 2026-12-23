@@ -86,7 +86,7 @@ D1 两张表（`tgimglog.sql`）：
 | GET | `/api/thumb/YYYY/MM/DD/00001.jpeg` | 公开 | 同一张图的**预览图**（Telegram 自带小尺寸，约 320px 宽）；无缩略图时自动退回原图 |
 | GET | `/api/thumb/<file_id>` | 公开 | 预览图的老格式入口 |
 | POST | `/api/admin/list` | 后台 | 列表，body `{ page, query, limit }`，`limit` ∈ 10/20/50/100 |
-| POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ urls: [] }` |
+| POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ ids: [] }` 或 `{ urls: [] }` |
 | DELETE | `/api/admin/delete` | 后台 | 单条删除，body 里给 `name`（分级路径）、`id`、`url` 或 `code` 之一 |
 | PUT | `/api/admin/block` | 后台 | 设置屏蔽状态，body `{ name, rating }`（rating=3 屏蔽、1 恢复） |
 | POST | `/api/admin/import` | 后台 | 补录索引，body `{ rows: [{ url, time, ip, referer, rating, total, code, ext, preview_id }] }`，单次 ≤ 200 条，按 `url` 去重 |
