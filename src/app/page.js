@@ -165,6 +165,8 @@ export default function Home() {
             file.url_preview = result.url_preview || '';
             file.path = result.path || '';
             file.ext = result.ext || '';
+            file.rating_index = result.rating_index;
+            file.mod_skipped = result.mod_skipped || '';
             setUploadedImages((prevImages) => [...prevImages, file]);
             setSelectedFiles((prevFiles) => prevFiles.filter(f => f !== file));
             successCount++;
@@ -178,7 +180,7 @@ export default function Home() {
             }
             switch (response.status) {
               case 400: toast.error(`请求无效: ${errorMsg}`); break;
-              case 403: toast.error(`无权限访问资源: ${errorMsg}`); break;
+              case 403: toast.error(errorMsg); break;
               case 404: toast.error(`资源未找到: ${errorMsg}`); break;
               case 500: toast.error(`服务器错误: ${errorMsg}`); break;
               case 401: toast.error(`未授权: ${errorMsg}`); break;
@@ -619,6 +621,11 @@ export default function Home() {
             {uploadedImages.some(i => Number(i.rating_index) === 3) && (
               <div className="mb-4 rounded-xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-700">
                 有 {uploadedImages.filter(i => Number(i.rating_index) === 3).length} 张图被鉴黄判定为敏感：文件已保存，但不会出现在展示墙，直链会返回拦截图。可在后台用「屏蔽/上墙」开关调整。
+              </div>
+            )}
+            {uploadedImages.some(i => i.mod_skipped) && (
+              <div className="t-faint mb-4 text-[11px] leading-relaxed">
+                未做鉴黄的文件：{uploadedImages.filter(i => i.mod_skipped).map(i => `${i.name}（${i.mod_skipped}）`).join('、')}
               </div>
             )}
             <div className="mb-4 flex flex-wrap items-center gap-2">

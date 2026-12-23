@@ -9,6 +9,8 @@ export const DEFAULT_CONFIG = {
   mod_api_secret: '',
   mod_key: '',
   mod_threshold: '0.6',
+  // 严格模式：1 = 命中鉴黄直接拒收（返回 403、不返回链接）；0 = 保存但不上墙
+  mod_strict: '0',
   // 展示墙每次展示的缩略图数量
   wall_limit: '20',
 };

@@ -416,6 +416,20 @@ export default function Admin() {
                       {testingMod ? '测试中…' : '测试鉴黄'}
                     </button>
                   </div>
+                  <div className="self-end md:col-span-3">
+                    <label className="t-faint mb-1 flex items-center gap-2 text-[11px] tracking-[0.18em]">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-cyan-600"
+                        checked={String(cfg.mod_strict) === '1'}
+                        onChange={(e) => setCfg({ ...cfg, mod_strict: e.target.checked ? '1' : '0' })}
+                      />
+                      严格模式：命中鉴定直接拒收（返回 403，不给链接）
+                    </label>
+                    <div className="t-faint text-[11px] leading-relaxed">
+                      不勾选：图片保存但不上墙、直链返回拦截图，可在列表里点「上墙」恢复。勾选：命中即拒绝，调用方拿不到任何链接（原图仍在 Telegram 频道，可用 file_id 找回）。
+                    </div>
+                  </div>
                   <div className="t-faint md:col-span-3 text-[11px] leading-relaxed">
                     命中色情的图片会标记为 3，展示墙自动隐藏并拦截访问。免费注册{' '}
                     <a className="t-accent underline" href="https://sightengine.com" target="_blank" rel="noreferrer">sightengine.com</a>{' '}

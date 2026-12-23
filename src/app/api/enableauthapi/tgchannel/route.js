@@ -3,6 +3,7 @@ import { getRequestContext } from '@cloudflare/next-on-pages';
 import { readConfig } from '@/lib/siteConfig';
 import { moderationEnabled, rateImage } from '@/lib/moderation';
 import { allocCode, ensureCodeColumn, ensurePreviewColumn } from '@/lib/naming';
+import { logOp } from '@/lib/oplog';
 
 
 
@@ -146,18 +147,44 @@ export async function POST(request) {
 			try {
 				// 鉴黄：只对图片做，视频跳过（未开启时 rating=0，展示墙照常展示）
 				const siteCfg = await readConfig(env.IMG);
+				const strictMod = String(siteCfg?.mod_strict || '') === '1';
 				let rating_index = 0;
 				let modDetail = null;
-				if (fileType.startsWith('image/') && uploadFile.size <= 12 * 1024 * 1024 && moderationEnabled(siteCfg)) {
-					try {
-						const bytes = new Uint8Array(await uploadFile.arrayBuffer());
-						const mod = await rateImage(siteCfg, bytes, fileType, uploadFile.name);
-						rating_index = mod.rating;
-						modDetail = mod.detail || mod.error || null;
-					} catch (error) {
-						console.log('moderation failed:', error?.message);
+				let modSkipped = null;
+				const modReady = moderationEnabled(siteCfg);
+				if (fileType.startsWith('image/') && modReady) {
+					if (uploadFile.size > 12 * 1024 * 1024) {
+						modSkipped = '图片超过 12 MB，未做鉴黄';
+					} else {
+						try {
+							const bytes = new Uint8Array(await uploadFile.arrayBuffer());
+							const mod = await rateImage(siteCfg, bytes, fileType, uploadFile.name);
+							rating_index = mod.rating;
+							modDetail = mod.detail || mod.error || null;
+						} catch (error) {
+							console.log('moderation failed:', error?.message);
+						}
 					}
+				} else if (!fileType.startsWith('image/')) {
+					modSkipped = '视频不做鉴黄';
 				}
+
+				// 严格模式：命中直接拒收，不写库、不返回任何链接（文件仍在频道里，可用 file_id 找回）
+				if (strictMod && rating_index === 3) {
+					await logOp(env, request, 'reject', `/cfile/${fileData.file_id}`, `鉴黄命中，已拒收（score=${modDetail?.score ?? 'n/a'}，阈值=${modDetail?.threshold ?? 'n/a'}）`);
+					return Response.json({
+						code: 403,
+						success: false,
+						status: 403,
+						message: '图片被判定为敏感内容，已拒绝上传',
+						rating_index: 3,
+						moderation: modDetail,
+					}, {
+						status: 403,
+						headers: corsHeaders,
+					});
+				}
+
 				const nowTime = await get_nowTime()
 				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
 
@@ -168,6 +195,8 @@ export async function POST(request) {
 					clientIp: clientIp,
 					rating_index: rating_index,
 					moderation: modDetail,
+					mod_skipped: modSkipped,
+					mod_strict: strictMod,
 					nowTime: nowTime
 				}, {
 					status: 200,
