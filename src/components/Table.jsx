@@ -277,7 +277,7 @@ export default function Table({ data: initialData = [], onChanged }) {
                                     <td className={`${bodyCell} t-faint hidden text-center font-mono sm:table-cell`}>{item.id}</td>
                                     <td className={`${bodyCell} whitespace-nowrap text-right`}>
                                         <div className="flex items-center justify-end gap-2">
-                                            <Switcher initialChecked={item.rating} initName={item.url} />
+                                            <Switcher initialChecked={item.rating} initName={item.url} onChanged={onChanged} />
                                             <button
                                                 onClick={() => handleDelete(item)}
                                                 className="rounded-md border border-rose-400/40 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-600 transition hover:border-rose-500 hover:bg-rose-500/20"

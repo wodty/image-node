@@ -1,4 +1,5 @@
 import { getRequestContext } from '@cloudflare/next-on-pages';
+import { logOp } from '@/lib/oplog';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -52,6 +53,10 @@ export async function POST(request) {
       const placeholders = part.map(() => '?').join(',');
       const res = await env.IMG.prepare(`DELETE FROM imginfo WHERE url IN (${placeholders})`).bind(...part).run();
       deleted += res?.meta?.changes || 0;
+    }
+
+    if (deleted > 0) {
+      await logOp(env, request, 'delete', ids.join(',') || urls.join(','), `删除 ${deleted} 条记录`);
     }
 
     return Response.json(

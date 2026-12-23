@@ -95,10 +95,12 @@ export default function Admin() {
     }
   };
 
-  const handleViewToggle = () => {
-    setView(view === 'list' ? 'log' : 'list');
+  const switchView = (next) => {
+    if (next === view) return;
+    setView(next);
     setCurrentPage(1);
     setInputPage(1);
+    setListData([]);
   };
 
   const handleSearch = (event) => {
@@ -228,9 +230,17 @@ export default function Admin() {
             </div>
           </div>
 
-          <button onClick={handleViewToggle} className="btn btn-ghost ml-3 h-8 text-[11px]">
-            切换到 {view === 'list' ? '访问日志' : '数据列表'}
-          </button>
+          <div className="ml-3 flex items-center gap-1 rounded-lg p-0.5" style={{ border: '1px solid var(--line-soft)' }}>
+            {[['list', '数据列表'], ['log', '访问日志'], ['ops', '操作记录']].map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => switchView(key)}
+                className={`h-7 rounded-md px-2.5 text-[11px] transition ${view === key ? 'btn btn-primary h-7' : 't-muted hover:opacity-80'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           <button onClick={toggleSettings} className={`btn ml-1 h-8 text-[11px] ${showSettings ? 'btn-primary' : 'btn-ghost'}`}>
             站点设置
@@ -257,9 +267,9 @@ export default function Admin() {
       <main className="mx-auto w-full max-w-[1400px] px-4 pb-24 pt-20">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div>
-            <div className="t-faint text-[11px] tracking-[0.28em]">{view === 'list' ? 'STORAGE INDEX' : 'ACCESS LOG'}</div>
+            <div className="t-faint text-[11px] tracking-[0.28em]">{view === 'list' ? 'STORAGE INDEX' : view === 'log' ? 'ACCESS LOG' : 'OPERATION LOG'}</div>
             <h1 className="t-main mt-1 text-xl font-semibold">
-              {view === 'list' ? '全部上传内容' : '访问日志'}
+              {view === 'list' ? '全部上传内容' : view === 'log' ? '访问日志' : '操作记录'}
             </h1>
           </div>
 
@@ -434,7 +444,43 @@ export default function Admin() {
           </section>
         )}
 
-        <Table data={listData} onChanged={refresh} />
+        {view === 'ops' ? (
+          <section className="panel overflow-hidden">
+            <div className="max-h-[calc(100vh-260px)] overflow-auto">
+              <table className="min-w-full border-collapse">
+                <thead>
+                  <tr className="tbl-head sticky top-0 z-20">
+                    <th className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.14em] t-faint">时间</th>
+                    <th className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.14em] t-faint">操作</th>
+                    <th className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.14em] t-faint">对象</th>
+                    <th className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.14em] t-faint">说明</th>
+                    <th className="hidden px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.14em] t-faint lg:table-cell">IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listData.map((item) => (
+                    <tr key={item.id} className="tbl-row transition-colors">
+                      <td className="t-faint whitespace-nowrap px-3 py-2.5 text-xs">{item.time}</td>
+                      <td className="px-3 py-2.5 text-xs">
+                        <span className={`rounded-md px-2 py-0.5 text-[11px] ${item.action === 'delete' ? 'bg-rose-500/10 text-rose-600' : item.action === 'block' ? 'bg-amber-500/10 text-amber-600' : 'bg-cyan-500/10 t-accent'}`}>
+                          {item.action === 'delete' ? '删除' : item.action === 'block' ? '屏蔽' : item.action === 'unblock' ? '恢复' : item.action}
+                        </span>
+                      </td>
+                      <td className="t-accent max-w-[280px] truncate px-3 py-2.5 font-mono text-[11px]" title={item.target}>{item.target}</td>
+                      <td className="t-sub px-3 py-2.5 text-xs">{item.detail}</td>
+                      <td className="t-faint hidden max-w-[140px] truncate px-3 py-2.5 font-mono text-[11px] lg:table-cell">{item.ip}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {listData.length === 0 && (
+                <div className="t-faint py-16 text-center text-xs tracking-[0.2em]">NO DATA</div>
+              )}
+            </div>
+          </section>
+        ) : (
+          <Table data={listData} onChanged={refresh} />
+        )}
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button className="btn btn-ghost h-8 text-[11px]" onClick={handlePrevPage} disabled={currentPage === 1}>
