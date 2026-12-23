@@ -78,6 +78,8 @@ D1 两张表（`tgimglog.sql`）：
 | GET | `/api/cfile/<file_id>` | 公开 | 取文件（带长缓存头），老式直链，永久可用 |
 | GET | `/api/cfile/<file_id>.<ext>` | 公开 | 老式带后缀直链，形如 `/api/cfile/<file_id>.jpeg` |
 | GET | `/api/cfile/YYYY/MM/DD/00001.jpeg` | 公开 | 新记录的**按天分级路径**（北京时间切日 + 5 位当日流水号），推荐对外使用 |
+| GET | `/api/thumb/YYYY/MM/DD/00001.jpeg` | 公开 | 同一张图的**预览图**（Telegram 自带小尺寸，约 320px 宽）；无缩略图时自动退回原图 |
+| GET | `/api/thumb/<file_id>` | 公开 | 预览图的老格式入口 |
 | POST | `/api/admin/list` | 后台 | 列表，body `{ page, query, limit }`，`limit` ∈ 10/20/50/100 |
 | POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ urls: [] }` |
 | DELETE | `/api/admin/delete` | 后台 | 单条删除，body `{ name }` |
@@ -96,7 +98,7 @@ curl -X POST https://你的域名/api/upload \
   -F "file=@./photo.jpg;type=image/jpeg"
 ```
 
-返回（示例）：`{ "url": ".../api/cfile/2026/12/23/00001.jpeg", "path": "2026/12/23/00001.jpeg", "code": "2026/12/23/00001", "ext": "jpeg", "url_fileid": ".../api/cfile/<file_id>" }`。`url` 是日期分级路径，`url_fileid` 是兼容老格式的 file_id 直链，两条都永久有效。
+返回（示例）：`{ "url": ".../api/cfile/2026/12/23/00001.jpeg", "url_preview": ".../api/thumb/2026/12/23/00001.jpeg", "path": "2026/12/23/00001.jpeg", "code": "2026/12/23/00001", "ext": "jpeg", "url_fileid": ".../api/cfile/<file_id>" }`。`url` 是原图，`url_preview` 是预览图，`url_fileid` 是兼容老格式的 file_id 直链，三条都永久有效。
 
 只有配置了 Pages 环境变量 `UPLOAD_API_KEY` 才会校验密钥（请求头 `x-api-key`、`Authorization: Bearer`、`?key=` 三种写法都认）；不配置就是完全公开上传。
 
@@ -132,6 +134,13 @@ curl -X POST https://你的域名/api/admin/import \
 - **单文件 20 MB**：受 Telegram Bot API `getFile` 限制，也是项目刻意保留的上限
 - **上传接口默认无鉴权**：这是"免登录上传"的设计取舍。公开部署建议叠加 Cloudflare WAF 速率限制或 Turnstile
 - 取图走 Bot API 回源，首字节延迟取决于 Cloudflare 到 Telegram 的网络，直链本身长期有效
+
+## 链接与缓存约定
+
+- 流水号由 `code_seq` 计数器分配，**只增不减**：删掉当天的记录后再上传不会复用旧号，避免同一个链接先后指向两张不同的图。
+- 取图响应带 `Cache-Control: public, max-age=3600`（浏览器）和 `CDN-Cache-Control: no-store`（禁止 CDN 按 URL 再缓存一层）；边缘缓存由 Cache API 按 `file_id` 作键，内容是天然不可变的，不会被新图覆盖。
+- 排查"取到的图不对/像是旧图"时，在直链后加 `?raw=1` 可跳过边缘缓存直接回源。
+- `POST /api/admin/seq`（后台）可把某天的计数器设到指定值，body `{ "prefix": "2026/12/23", "last": 100 }`。
 
 ## 本地开发
 
