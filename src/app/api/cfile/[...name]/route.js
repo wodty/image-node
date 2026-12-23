@@ -151,7 +151,8 @@ export async function GET(request, { params }) {
       recordMissing = !exist;
     }
     // 注意：D1 里 rating 可能以字符串返回（如 "3.0"），必须转成数字再比较
-    if (rating === 3 && !(Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`)) {
+    // 安全：被屏蔽的判断只看库里的评级，绝不能用 Referer 放行——Referer 是请求方随便写的头
+    if (rating === 3) {
       await logRequest(env, name, Referer, clientIp);
       return Response.redirect(`${req_url.origin}/img/blocked.png`, 302);
     }
@@ -173,9 +174,7 @@ export async function GET(request, { params }) {
   // 检查缓存
   let cachedResponse = bypassCache ? null : await cache.match(cacheKey);
   if (cachedResponse) {
-    if (!(Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`)) {
-      await logRequest(env, name, Referer, clientIp);
-    }
+    await logRequest(env, name, Referer, clientIp);
     // 如果缓存中存在，直接返回缓存响应
     return cachedResponse
   }
@@ -183,85 +182,55 @@ export async function GET(request, { params }) {
 
   try {
     const file_path = await getFile_path(env, name);
+    if (!file_path || file_path === "error") {
+      // Telegram 侧不认识这个 file_id（被删/从未存在），按 404 处理，别抛内部错误
+      return new Response('Not Found', {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+      })
+    }
     let fileName = file_path.split('/').pop();
     // 带后缀直链：下载落地文件名补上扩展名
     if (extHint && !/\.[A-Za-z0-9]{2,5}$/.test(fileName)) {
       fileName = `${fileName}.${extHint}`;
     }
 
-    if (file_path === "error") {
-      return Response.json({
-        status: 500,
-        message: ` ${error.message}`,
-        success: false
-      }
-        , {
-          status: 500,
-          headers: corsHeaders,
-        })
+    const res = await fetch(`https://api.telegram.org/file/bot${env.TG_BOT_TOKEN}/${file_path}`, {
+      method: 'GET',
+    });
 
-    } else {
-      const res = await fetch(`https://api.telegram.org/file/bot${env.TG_BOT_TOKEN}/${file_path}`, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-      });
-
-      if (res.ok) {
-        const fileBuffer = await res.arrayBuffer();
-
-        const contentType = resolveContentType(fileName, new Uint8Array(fileBuffer), extHint);
-        const inline = contentType.startsWith("image/") || contentType.startsWith("video/");
-        const responseHeaders = {
-          "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-          "Access-Control-Allow-Origin": "*",
-          "Content-Type": contentType,
-          // 浏览器缓存 1 小时；边缘缓存交给下面的 Cache API（按 file_id 作键）
-          // 用 CDN-Cache-Control 明确禁止 CDN 再按 URL 缓存一层，否则路径被回收后会拿到旧图
-          "CDN-Cache-Control": "no-store",
-          "Cache-Control": inline ? "public, max-age=3600" : "no-store"
-        };
-        const response_img = new Response(fileBuffer, {
-          headers: responseHeaders
-        });
-
-        if (inline && !bypassCache) {
-          ctx.waitUntil(cache.put(cacheKey, response_img.clone()));
-        }
-
-        if (Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`) {
-          return response_img;
-
-        } else if (!env.IMG) {
-          return response_img
-
-        } else {
-          await logRequest(env, name, Referer, clientIp);
-          return response_img
-
-        }
-      } else {
-        return Response.json({
-          status: 500,
-          message: ` ${error.message}`,
-          success: false
-        }
-          , {
-            status: 500,
-            headers: corsHeaders,
-          })
-      }
-    }
-  } catch (error) {
-    return Response.json({
-      status: 500,
-      message: ` ${error.message}`,
-      success: false
-    }
-      , {
-        status: 500,
-        headers: corsHeaders,
+    if (!res.ok) {
+      return new Response('Upstream error', {
+        status: 502,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
       })
+    }
+
+    const fileBuffer = await res.arrayBuffer();
+    const contentType = resolveContentType(fileName, new Uint8Array(fileBuffer), extHint);
+    const inline = contentType.startsWith("image/") || contentType.startsWith("video/");
+    const responseHeaders = {
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      "Access-Control-Allow-Origin": "*",
+      "Content-Type": contentType,
+      // 浏览器缓存 1 小时；边缘缓存交给下面的 Cache API（按 file_id 作键）
+      // 用 CDN-Cache-Control 明确禁止 CDN 再按 URL 缓存一层，否则路径被回收后会拿到旧图
+      "CDN-Cache-Control": "no-store",
+      "Cache-Control": inline ? "public, max-age=3600" : "no-store"
+    };
+    const response_img = new Response(fileBuffer, { headers: responseHeaders });
+
+    if (inline && !bypassCache) {
+      ctx.waitUntil(cache.put(cacheKey, response_img.clone()));
+    }
+
+    if (env.IMG) await logRequest(env, name, Referer, clientIp);
+    return response_img;
+  } catch (error) {
+    return new Response('Internal error', {
+      status: 500,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
+    })
   }
 
 

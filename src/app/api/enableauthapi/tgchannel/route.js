@@ -96,6 +96,22 @@ export async function POST(request) {
 		let responseData = await res_img.json();
 		const fileData = await getFile(responseData);
 
+		// Telegram 明确拒收（文件损坏、类型不符、频道无权限等）：不要往下走，
+		// 否则 fileData 为 null，会抛出 "Cannot read properties of null" 这种看不懂的 500
+		if (!fileData || !fileData.file_id) {
+			const tgDesc = responseData?.description || 'Telegram 未返回文件信息';
+			console.log('tg upload rejected:', tgDesc);
+			return Response.json({
+				status: 502,
+				success: false,
+				code: 502,
+				message: `上传失败：${tgDesc}`,
+			}, {
+				status: 502,
+				headers: corsHeaders,
+			})
+		}
+
 		// 带后缀直链：兼容只认扩展名的客户端/论坛，实际取图仍走同一个 file_id
 		const extHint = pickExt(uploadFile.name, fileType, endpoint);
 
@@ -144,6 +160,8 @@ export async function POST(request) {
 				headers: corsHeaders,
 			})
 		} else {
+			// nowTime 声明在 try 之外：catch 里也要用，写在 try 内会因暂时性死区再次抛错
+			let nowTime = await get_nowTime()
 			try {
 				// 鉴黄：只对图片做，视频跳过（未开启时 rating=0，展示墙照常展示）
 				const siteCfg = await readConfig(env.IMG);
@@ -185,7 +203,7 @@ export async function POST(request) {
 					});
 				}
 
-				const nowTime = await get_nowTime()
+				nowTime = await get_nowTime()
 				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
 
 				return Response.json({
@@ -207,12 +225,14 @@ export async function POST(request) {
 
 
 			} catch (error) {
-				console.log(error);
-				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, -1, nowTime);
-
-
+				// 写库失败：文件已经进了频道，但索引没落地，这种记录不该补一条 rating=-1 的脏行到展示墙
+				console.log('insert failed:', error?.message);
 				return Response.json({
-					"msg": error.message
+					status: 500,
+					success: false,
+					code: 500,
+					message: '文件已上传，但写入索引失败，请稍后重试',
+					url_fileid: `${req_url.origin}/api/cfile/${fileData.file_id}`,
 				}, {
 					status: 500,
 					headers: corsHeaders,
