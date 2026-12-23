@@ -303,7 +303,7 @@ export default function Table({ data: initialData = [], onChanged }) {
                         <div className="flex flex-col gap-1.5">
                             {[
                                 { text: displayUrl(modalData), onClick: () => handleCopy(displayUrl(modalData)) },
-                                { text: `![${modalData.url}](${displayUrl(modalData)})`, onClick: () => handleCopy(`![${modalData.name}](${displayUrl(modalData)})`) },
+                                { text: `![img](${displayUrl(modalData)})`, onClick: () => handleCopy(`![${modalData.name || 'image'}](${displayUrl(modalData)})`) },
                                 { text: `<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`, onClick: () => handleCopy(`<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`) },
                                 { text: `[img]${displayUrl(modalData)}[/img]`, onClick: () => handleCopy(`[img]${displayUrl(modalData)}[/img]`) },
                             ].map((item, i) => (
