@@ -3,8 +3,10 @@ export const DEFAULT_CONFIG = {
   site_tagline: 'STORAGE NODE',
   logo_url: '',
   footer_notice: '请勿上传违反所在地法律法规的内容，违者后果自负',
-  // 鉴黄：off 关闭；sightengine 需填 "api_user:api_secret"
+  // 鉴黄：off 关闭；sightengine 需填 api_user + api_secret（或把两者用冒号连写进 mod_key）
   mod_provider: 'off',
+  mod_api_user: '',
+  mod_api_secret: '',
   mod_key: '',
   mod_threshold: '0.6',
   // 展示墙每次展示的缩略图数量

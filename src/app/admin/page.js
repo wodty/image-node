@@ -25,10 +25,14 @@ export default function Admin() {
     logo_url: '',
     footer_notice: '',
     mod_provider: 'off',
+    mod_api_user: '',
+    mod_api_secret: '',
     mod_key: '',
     mod_threshold: '0.6',
     wall_limit: '20',
   });
+  const [testingMod, setTestingMod] = useState(false);
+  const [modResult, setModResult] = useState(null);
 
   const getListdata = useCallback(async (page, size = pageSize, query = searchQuery, v = view) => {
     setLoading(true)
@@ -117,10 +121,32 @@ export default function Admin() {
     try {
       const res = await fetch('/api/admin/config', { method: 'GET', cache: 'no-store' });
       const data = await res.json();
-      if (data?.success && data.config) setCfg(data.config);
-      else toast.error(data?.message || '读取站点设置失败');
+      if (data?.success && data.config) {
+        const merged = { ...data.config };
+        // 老配置把 secret 存在 mod_key 里（没有冒号），迁移到拆分字段方便补 api_user
+        if (!merged.mod_api_secret && merged.mod_key && !String(merged.mod_key).includes(':')) {
+          merged.mod_api_secret = merged.mod_key;
+        }
+        setCfg(merged);
+      } else toast.error(data?.message || '读取站点设置失败');
     } catch (error) {
       toast.error(error.message);
+    }
+  };
+
+  const testModeration = async () => {
+    setTestingMod(true);
+    setModResult(null);
+    try {
+      const res = await fetch('/api/admin/mod-test', { method: 'POST' });
+      const data = await res.json();
+      setModResult(data);
+      if (data?.ok) toast.success(`鉴黄连通，判定 ${data.rating}（未命中）`);
+      else toast.error(data?.reason || '鉴黄不可用');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setTestingMod(false);
     }
   };
 
@@ -142,6 +168,8 @@ export default function Admin() {
           logo_url: cfg.logo_url,
           footer_notice: cfg.footer_notice,
           mod_provider: cfg.mod_provider,
+          mod_api_user: cfg.mod_api_user,
+          mod_api_secret: cfg.mod_api_secret,
           mod_key: cfg.mod_key,
           mod_threshold: cfg.mod_threshold,
           wall_limit: cfg.wall_limit,
@@ -337,12 +365,21 @@ export default function Admin() {
                     </select>
                   </div>
                   <div className="md:col-span-2">
-                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">密钥（api_user:api_secret）</label>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">API user（数字）</label>
                     <input
                       className="field w-full"
-                      value={cfg.mod_key}
-                      onChange={(e) => setCfg({ ...cfg, mod_key: e.target.value })}
-                      placeholder="123456789:AbCdEfGhIjKlMnOpQ"
+                      value={cfg.mod_api_user}
+                      onChange={(e) => setCfg({ ...cfg, mod_api_user: e.target.value })}
+                      placeholder="如 1234567890"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">API secret（32 位）</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.mod_api_secret}
+                      onChange={(e) => setCfg({ ...cfg, mod_api_secret: e.target.value })}
+                      placeholder="Sightengine 控制台里的 API secret"
                     />
                   </div>
                   <div>
@@ -363,9 +400,20 @@ export default function Admin() {
                       placeholder="20"
                     />
                   </div>
-                  <div className="t-faint self-end text-[11px] leading-relaxed">
-                    命中色情的图片会标记为 3，展示墙自动隐藏并拦截访问。<br />
-                    免费注册 <a className="t-accent underline" href="https://sightengine.com" target="_blank" rel="noreferrer">sightengine.com</a> 拿 key，2000 次/月、500 次/天，用完自动停止检测（不影响上传）。
+                  <div className="self-end">
+                    <button className="btn btn-ghost h-9 text-[11px]" onClick={testModeration} disabled={testingMod}>
+                      {testingMod ? '测试中…' : '测试鉴黄'}
+                    </button>
+                  </div>
+                  <div className="t-faint md:col-span-3 text-[11px] leading-relaxed">
+                    命中色情的图片会标记为 3，展示墙自动隐藏并拦截访问。免费注册{' '}
+                    <a className="t-accent underline" href="https://sightengine.com" target="_blank" rel="noreferrer">sightengine.com</a>{' '}
+                    拿 API user + API secret，2000 次/月、500 次/天；额度用完自动停止检测（不影响上传）。
+                    {modResult ? (
+                      <span className={modResult.ok ? 't-accent' : 'text-rose-500'}>
+                        {' '}最近一次测试：{modResult.ok ? `连通，rating=${modResult.rating}，${modResult.elapsed_ms}ms` : `失败 — ${modResult.reason}`}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </div>
