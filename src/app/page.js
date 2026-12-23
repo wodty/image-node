@@ -60,6 +60,9 @@ export default function Home() {
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const parentRef = useRef(null);
+  // 上传并发锁：单文件上传按钮没有 disabled 保护，连点会重复提交同一张图、占多个流水号，
+  // 所以用 ref 做同步判定（state 是异步的，挡不住同一 tick 内的连续点击）。
+  const uploadingRef = useRef(false);
 
   let headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36",
@@ -163,12 +166,15 @@ export default function Home() {
   };
 
   const handleUpload = async (file = null) => {
+    if (uploadingRef.current) return; // 已在传，忽略连点
+    uploadingRef.current = true;
     setUploading(true);
     const filesToUpload = file ? [file] : selectedFiles;
 
     if (filesToUpload.length === 0) {
       toast.error('请选择要上传的文件');
       setUploading(false);
+      uploadingRef.current = false;
       return;
     }
 
@@ -237,6 +243,7 @@ export default function Home() {
       toast.error('上传错误');
     } finally {
       setUploading(false);
+      uploadingRef.current = false;
     }
   };
 
@@ -264,14 +271,27 @@ export default function Home() {
   };
 
   const handleImageClick = (index) => {
-    if (selectedFiles[index].type.startsWith('image/')) {
+    // 连点时列表可能已被上传/移除改写，index 会越界或指向已被移除的文件，先取一次再判空
+    const file = selectedFiles[index];
+    if (!file) return;
+    const type = String(file.type || '');
+    if (type.startsWith('image/')) {
       setBoxtype("img");
-    } else if (selectedFiles[index].type.startsWith('video/')) {
+    } else if (type.startsWith('video/')) {
       setBoxtype("video");
     } else {
       setBoxtype("other");
     }
-    setSelectedImage(previewUrls.get(selectedFiles[index]) || URL.createObjectURL(selectedFiles[index]));
+    let src = previewUrls.get(file);
+    if (!src) {
+      try {
+        src = URL.createObjectURL(file);
+      } catch (error) {
+        toast.error('无法预览该文件');
+        return;
+      }
+    }
+    setSelectedImage(src);
   };
 
   const handleCloseImage = () => setSelectedImage(null);
@@ -291,8 +311,12 @@ export default function Home() {
   };
 
   const handleCopyCode = async () => {
-    const codeElements = parentRef.current.querySelectorAll('code');
+    // 快速切换标签时 ref 可能已指向卸载节点（null），直接调 querySelectorAll 会抛错
+    const root = parentRef.current;
+    if (!root) return;
+    const codeElements = root.querySelectorAll('code');
     const values = Array.from(codeElements).map(code => code.textContent);
+    if (values.length === 0) return;
     try {
       await navigator.clipboard.writeText(values.join("\n"));
       toast.success(`链接复制成功`);
@@ -308,7 +332,8 @@ export default function Home() {
 
   const renderFile = (data, index) => {
     const fileUrl = data.url;
-    if (data.type.startsWith('image/')) {
+    const type = String(data?.type || '');
+    if (type.startsWith('image/')) {
       return (
         <img
           key={`image-${index}`}
@@ -318,7 +343,7 @@ export default function Home() {
           onClick={() => handlerenderImageClick(fileUrl, "img")}
         />
       );
-    } else if (data.type.startsWith('video/')) {
+    } else if (type.startsWith('video/')) {
       return (
         <video
           key={`video-${index}`}
@@ -563,21 +588,29 @@ export default function Home() {
             <div className="relative min-h-[230px] p-4">
               <LoadingOverlay loading={uploading} />
               <div className="flex flex-wrap gap-3">
-                {selectedFiles.map((file, index) => (
-                  <div key={index} className="panel-soft w-[150px] p-2">
-                    <div className="thumb relative h-[120px] w-full cursor-pointer" onClick={() => handleImageClick(index)}>
-                      {file.type.startsWith('image/') && (
-                        <Image src={previewUrls.get(file)} alt={`Preview ${file.name}`} fill={true} className="object-cover" />
-                      )}
-                      {file.type.startsWith('video/') && (
-                        <video src={previewUrls.get(file)} className="h-full w-full object-cover" />
-                      )}
-                      {!file.type.startsWith('image/') && !file.type.startsWith('video/') && (
-                        <div className="t-muted flex h-full w-full items-center justify-center p-2 text-center text-[11px]">
-                          {file.name}
-                        </div>
-                      )}
-                    </div>
+                {selectedFiles.map((file, index) => {
+                  const type = String(file.type || '');
+                  const preview = previewUrls.get(file);
+                  return (
+                    <div key={`${file.name}-${file.size}-${index}`} className="panel-soft w-[150px] p-2">
+                      <div className="thumb relative h-[120px] w-full cursor-pointer" onClick={() => handleImageClick(index)}>
+                        {type.startsWith('image/') && preview ? (
+                          <Image src={preview} alt={`Preview ${file.name}`} fill={true} className="object-cover" />
+                        ) : null}
+                        {type.startsWith('image/') && !preview ? (
+                          <div className="t-muted flex h-full w-full items-center justify-center p-2 text-center text-[11px]">
+                            预览准备中
+                          </div>
+                        ) : null}
+                        {type.startsWith('video/') && preview ? (
+                          <video src={preview} className="h-full w-full object-cover" />
+                        ) : null}
+                        {!type.startsWith('image/') && !type.startsWith('video/') && (
+                          <div className="t-muted flex h-full w-full items-center justify-center p-2 text-center text-[11px]">
+                            {file.name}
+                          </div>
+                        )}
+                      </div>
                     <div className="mt-2 flex items-center justify-between px-1">
                       <button
                         className="t-muted flex h-6 w-6 items-center justify-center rounded-md text-[10px] transition hover:bg-black/5 hover:t-accent"
@@ -594,15 +627,17 @@ export default function Home() {
                         <FontAwesomeIcon icon={faTrashAlt} />
                       </button>
                       <button
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-[10px] text-emerald-600/70 transition hover:bg-emerald-500/10 hover:text-emerald-600"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-[10px] text-emerald-600/70 transition hover:bg-emerald-500/10 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
                         onClick={() => handleUpload(file)}
-                        title="上传"
+                        disabled={uploading}
+                        title={uploading ? '正在上传' : '上传'}
                       >
                         <FontAwesomeIcon icon={faUpload} />
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {selectedFiles.length === 0 && (
