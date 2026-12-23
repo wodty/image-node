@@ -25,7 +25,7 @@ export default function Table({ data: initialData = [], onChanged }) {
     };
 
     // 新记录带按天分级路径（2026/12/23/00001.jpeg）：展示/复制优先用它，老记录退回 file_id 直链
-    const displayUrl = (item) => (item && item.code ? `${origin}/api/cfile/${item.code}` : getImgUrl(item?.url || ''));
+    const displayUrl = (item) => (item && item.code ? `${origin}/api/cfile/${item.code}${item.ext ? `.${item.ext}` : ''}` : getImgUrl(item?.url || ''));
 
     const handleClickOutside = (e) => {
         if (modalRef.current && !modalRef.current.contains(e.target)) {
