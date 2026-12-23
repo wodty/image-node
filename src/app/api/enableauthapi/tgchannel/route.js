@@ -267,13 +267,20 @@ const getFile = async (response) => {
 	}
 };
 
-// Telegram 会把同一张图存成多档尺寸，挑一档当预览图（优先 300~500px 宽，没有就取最小档）
+// Telegram 会把同一张图存成多档尺寸，挑一档当预览图：
+// 取小于原图、且宽度最接近 400px 的那档（没有就取次大一档），避免拿到 60x90 这种过小的缩略图
 function pickThumbSize(photos) {
 	if (!photos || photos.length <= 1) return null;
-	const sorted = [...photos].sort((a, b) => b.width - a.width);
-	const mid = sorted.find((p) => p.width >= 240 && p.width <= 520);
-	if (mid) return mid;
-	return sorted[sorted.length - 1];
+	const largest = photos.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
+	const smaller = photos
+		.filter((p) => p.file_id !== largest.file_id && p.width < largest.width)
+		.sort((a, b) => a.width - b.width);
+	if (smaller.length === 0) return null;
+	const target = 400;
+	const picked = smaller.reduce((best, cur) =>
+		Math.abs(cur.width - target) < Math.abs(best.width - target) ? cur : best
+	);
+	return picked;
 }
 
 
