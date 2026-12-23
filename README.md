@@ -37,6 +37,7 @@ D1 两张表（`tgimglog.sql`）：
 | --- | --- |
 | `imginfo` | 上传索引：`url`（`/cfile/<file_id>`）、`ip`、`referer`、`rating`、`total`、`time` |
 | `tgimglog` | 访问/上传日志流水 |
+| `site_config` | 站点配置键值对（站点名称、副标题、Logo、底部提示），首次访问自动建表 |
 
 `imginfo` 只是索引，丢了文件不会丢（还在频道里），但直链会 404 —— 所以务必定期导出备份，或用补录接口回填，见下文。
 
@@ -67,14 +68,18 @@ D1 两张表（`tgimglog.sql`）：
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/total` | 公开 | 已托管文件总数 |
-| POST | `/api/enableauthapi/tgchannel` | 公开 | 上传，`multipart/form-data`，字段名 `file`，返回 `{ url, code, name, ... }` |
+| GET | `/api/config` | 公开 | 站点配置（站点名称、副标题、Logo、底部提示） |
+| POST | `/api/enableauthapi/tgchannel` | 公开 | 上传，`multipart/form-data`，字段名 `file`，返回 `{ url, url_ext, ext, name }` |
 | GET | `/api/cfile/<file_id>` | 公开 | 取文件（带长缓存头），也是对外直链 |
+| GET | `/api/cfile/<file_id>.<ext>` | 公开 | 同一个文件的「带后缀直链」，形如 `/api/cfile/<file_id>.jpeg`，实际取图仍按 `file_id` |
 | POST | `/api/admin/list` | 后台 | 列表，body `{ page, query, limit }`，`limit` ∈ 10/20/50/100 |
 | POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ urls: [] }` |
 | DELETE | `/api/admin/delete` | 后台 | 单条删除，body `{ name }` |
 | PUT | `/api/admin/block` | 后台 | 设置屏蔽状态，body `{ name, rating }` |
 | POST | `/api/admin/log` | 后台 | 访问日志，body `{ page, query }` |
 | GET | `/api/admin/ip` | 后台 | 当前请求 IP 归属信息 |
+| GET | `/api/admin/config` | 后台 | 读取站点配置 |
+| PUT | `/api/admin/config` | 后台 | 保存站点配置，body `{ site_name, site_tagline, logo_url, footer_notice }` |
 | POST | `/api/admin/import` | 后台 | 补录索引，body `{ rows: [{ url, time, ip, referer, rating, total }] }`，单次 ≤ 200 条，按 `url` 去重 |
 
 ## 数据备份与恢复
