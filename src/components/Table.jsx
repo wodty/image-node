@@ -33,6 +33,16 @@ export default function Table({ data: initialData = [], onChanged }) {
         return code ? `${origin}/api/thumb/${code}` : `${origin}/api/thumb/${String(item.url || '').split('/').pop()}`;
     };
 
+    // 后台表格里的图走受保护的代理：这样被屏蔽（rating=3）的记录也能看到缩略图，
+    // 而公共的 /api/cfile、/api/thumb 依旧一律按评级拦截
+    const adminThumb = (item, raw = false) => {
+        if (!item) return '';
+        const key = item.code
+            ? `${item.code}${item.ext ? `.${item.ext}` : ''}`
+            : String(item.url || '').split('/').pop();
+        return `${origin}/api/admin/thumb?name=${encodeURIComponent(key)}${raw ? '&raw=1' : ''}`;
+    };
+
     const handleClickOutside = (e) => {
         if (modalRef.current && !modalRef.current.contains(e.target)) {
             setModalData(null);
@@ -246,22 +256,22 @@ export default function Table({ data: initialData = [], onChanged }) {
                                     </td>
                                     <td className="px-3 py-2">
                                         <div className="thumb h-14 w-14">
-                                            {isVideo(getImgUrl(item.url)) ? (
+                                            {isVideo(`x.${item.ext || ''}`) || isVideo(getImgUrl(item.url)) ? (
                                                 <PhotoView key={item.url} width={elementSize} height={elementSize} render={({ scale, attrs }) => {
                                                     const width = attrs.style.width;
                                                     const offset = (width - elementSize) / elementSize;
                                                     const childScale = scale === 1 ? scale + offset : 1 + offset;
                                                     return (
                                                         <div {...attrs} className={`flex-none bg-black ${attrs.className || ''}`}>
-                                                            {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
+                                                            {renderFile(adminThumb(item, true), index)}
                                                         </div>
                                                     )
                                                 }}>
-                                                    {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
+                                                    {renderFile(adminThumb(item, true), index)}
                                                 </PhotoView>
                                             ) : (
-                                                <PhotoView key={item.url} src={getImgUrl(item.url)}>
-                                                    {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
+                                                <PhotoView key={item.url} src={adminThumb(item, true)}>
+                                                    {renderFile(adminThumb(item), index)}
                                                 </PhotoView>
                                             )}
                                         </div>

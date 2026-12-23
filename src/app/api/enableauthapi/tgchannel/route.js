@@ -2,8 +2,9 @@ export const runtime = 'edge';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { readConfig } from '@/lib/siteConfig';
 import { moderationEnabled, rateImage } from '@/lib/moderation';
-import { allocCode, ensureCodeColumn, ensurePreviewColumn } from '@/lib/naming';
+import { allocCode, ensureCodeColumn, ensurePreviewColumn, ensureHashColumn, sha256Hex } from '@/lib/naming';
 import { logOp } from '@/lib/oplog';
+import { checkUploadRate } from '@/lib/rateLimit';
 
 
 
@@ -66,6 +67,65 @@ export async function POST(request) {
 	}
 
 	const req_url = new URL(request.url);
+	const siteCfg = env.IMG ? await readConfig(env.IMG) : null;
+
+	// 上传限频：免登录上传必须挡一下刷子，阈值在后台「站点设置」里可改，0 = 不限
+	const rate = await checkUploadRate(env.IMG, clientIp, {
+		perMinute: Number(siteCfg?.rate_per_min) || 0,
+		perHour: Number(siteCfg?.rate_per_hour) || 0,
+	});
+	if (!rate.ok) {
+		return Response.json({
+			status: 429,
+			success: false,
+			code: 429,
+			message: `上传过于频繁（${rate.scope === 'hour' ? '每小时' : '每分钟'}上限），请 ${rate.retryAfter} 秒后再试`,
+		}, {
+			status: 429,
+			headers: { ...corsHeaders, 'Retry-After': String(rate.retryAfter || 60) },
+		})
+	}
+
+	// 内容哈希预判：同一份文件之前传过就直接复用旧记录，
+	// 不再往 Telegram 频道里多发一条一模一样的消息，也不再占用一个新流水号
+	let contentHash = null;
+	let uploadBytes = null;
+	if (env.IMG) {
+		try {
+			await ensureHashColumn(env.IMG);
+			uploadBytes = new Uint8Array(await uploadFile.arrayBuffer());
+			contentHash = await sha256Hex(uploadBytes);
+			const hit = await env.IMG
+				.prepare('SELECT url, code, ext, rating, preview_id FROM imginfo WHERE hash = ? ORDER BY id ASC LIMIT 1')
+				.bind(contentHash)
+				.first();
+			if (hit) {
+				const hitPath = hit.code ? `${hit.code}${hit.ext ? `.${hit.ext}` : ''}` : '';
+				const fileIdUrl = `${req_url.origin}/api${hit.url}`;
+				const reuseUrl = hitPath ? `${req_url.origin}/api/cfile/${hitPath}` : fileIdUrl;
+				return Response.json({
+					url: reuseUrl,
+					url_ext: reuseUrl,
+					url_fileid: fileIdUrl,
+					url_preview: hit.preview_id ? `${req_url.origin}/api/thumb/${hitPath || String(hit.url).split('/').pop()}` : '',
+					path: hitPath,
+					code: hit.code || '',
+					ext: hit.ext || '',
+					status: 200,
+					name: uploadFile.name || '',
+					msg: '3',
+					dedup: true,
+					rating_index: Number(hit.rating) || 0,
+					moderation: null,
+					mod_skipped: null,
+				}, { status: 200, headers: corsHeaders });
+			}
+		} catch (error) {
+			// 哈希去重失败不影响上传主流程，继续走正常发送
+			console.log('hash dedupe skipped:', error?.message);
+			contentHash = null;
+		}
+	}
 
 	// 选发送方式：sendPhoto 会压缩且限 10MB，gif 和大图改用 sendDocument 原样保存
 	let endpoint, fileTypevalue;
@@ -123,9 +183,14 @@ export async function POST(request) {
 		if (env.IMG) {
 			try {
 				existing = await env.IMG
-					.prepare('SELECT code, ext, rating FROM imginfo WHERE url = ? ORDER BY id ASC LIMIT 1')
+					.prepare('SELECT code, ext, rating, hash FROM imginfo WHERE url = ? ORDER BY id ASC LIMIT 1')
 					.bind(`/cfile/${fileData.file_id}`)
 					.first();
+				// 老记录没有 hash：顺手补上，下次同内容上传就能在发 Telegram 之前被拦住
+				if (existing && !existing.hash && contentHash) {
+					await env.IMG.prepare('UPDATE imginfo SET hash = ? WHERE url = ?').bind(contentHash, `/cfile/${fileData.file_id}`).run();
+					existing.hash = contentHash;
+				}
 			} catch (error) {
 				existing = null;
 			}
@@ -183,7 +248,6 @@ export async function POST(request) {
 			try {
 				// 鉴黄：只对图片做，视频跳过（未开启时 rating=0，展示墙照常展示）
 				// 同图重复上传时沿用库里已有的评级，不再调用一次第三方接口（省额度、结果也一致）
-				const siteCfg = await readConfig(env.IMG);
 				const strictMod = String(siteCfg?.mod_strict || '') === '1';
 				let rating_index = existing ? Number(existing.rating) || 0 : 0;
 				let modDetail = null;
@@ -196,7 +260,8 @@ export async function POST(request) {
 						modSkipped = '图片超过 12 MB，未做鉴黄';
 					} else {
 						try {
-							const bytes = new Uint8Array(await uploadFile.arrayBuffer());
+							// 复用前面算哈希时读到的字节，避免重复读一遍 12MB
+							const bytes = uploadBytes || new Uint8Array(await uploadFile.arrayBuffer());
 							const mod = await rateImage(siteCfg, bytes, fileType, uploadFile.name);
 							rating_index = mod.rating;
 							modDetail = mod.detail || mod.error || null;
@@ -227,7 +292,7 @@ export async function POST(request) {
 				nowTime = await get_nowTime()
 				// 同 file_id 已有记录就不再插新行（dedup），否则一个 file_id 会挂多个 code
 				if (!existing) {
-					await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
+					await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id, contentHash);
 				}
 
 				return Response.json({
@@ -360,35 +425,26 @@ function pickThumbSize(photos) {
 
 
 
-async function insertImageData(env, src, referer, ip, rating, time, ext, code, previewId) {
+async function insertImageData(env, src, referer, ip, rating, time, ext, code, previewId, hash) {
 	try {
 		await ensureExtColumn(env);
 		await ensurePreviewColumn(env);
+		await ensureHashColumn(env);
 		await env.prepare(
-			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code, preview_id) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`
-		).bind(src, referer, ip, rating, time, ext || null, code || null, previewId || null).run()
+			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code, preview_id, hash) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`
+		).bind(src, referer, ip, rating, time, ext || null, code || null, previewId || null, hash || null).run()
 	} catch (error) {
-		// 老库缺 code/ext/preview_id 列时退回原有字段，保证上传不失败
+		// 老库缺 code/ext/preview_id/hash 列时退回最基础字段，保证上传不失败。
+		// 只保留一级降级：新列在项目里都已 ensure，层层嵌套容易把括号写坏。
 		try {
 			await env.prepare(
-				`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
-			).bind(src, referer, ip, rating, time, ext || null, code || null).run()
+				`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
+			).bind(src, referer, ip, rating, time).run()
 		} catch (e2) {
-			try {
-				await env.prepare(
-					`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
-				).bind(src, referer, ip, rating, time, ext || null).run()
-			} catch (e3) {
-				try {
-					await env.prepare(
-						`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
-					).bind(src, referer, ip, rating, time).run()
-				} catch (e4) {
-					console.log('insertImageData failed:', e4?.message);
-				}
-			}
+			console.log('insertImageData failed:', e2?.message)
+			throw e2
 		}
-	};
+	}
 }
 
 let extColumnReady = false;

@@ -32,6 +32,7 @@ export async function GET(request) {
     const placeholders = VIDEO_EXT.map(() => '?').join(',');
     const base = url.origin;
     let results = [];
+    let wallTotal = 0;
     try {
       const res = await env.IMG.prepare(
         `SELECT id, url, ext, code, preview_id, total, time FROM imginfo
@@ -43,6 +44,14 @@ export async function GET(request) {
         .bind(...VIDEO_EXT, max)
         .all();
       results = res.results || [];
+      const cnt = await env.IMG.prepare(
+        `SELECT COUNT(*) AS total FROM imginfo
+         WHERE COALESCE(CAST(rating AS REAL), 0) <> 3
+           AND LOWER(COALESCE(ext, '')) NOT IN (${placeholders})`
+      )
+        .bind(...VIDEO_EXT)
+        .first();
+      wallTotal = Number(cnt?.total) || 0;
     } catch (error) {
       // 旧库还没有 ext/code 列：退回最基础的查询
       const res = await env.IMG.prepare(
@@ -54,6 +63,10 @@ export async function GET(request) {
         .bind(max)
         .all();
       results = res.results || [];
+      const cnt = await env.IMG.prepare(
+        `SELECT COUNT(*) AS total FROM imginfo WHERE COALESCE(CAST(rating AS REAL), 0) <> 3`
+      ).first();
+      wallTotal = Number(cnt?.total) || 0;
     }
 
     const items = results.map((row) => {
@@ -75,7 +88,8 @@ export async function GET(request) {
     });
 
     return Response.json(
-      { success: true, code: 200, total: items.length, items },
+      // total 是展示墙上的图片总数（过滤掉屏蔽/视频），count 是本次返回的条数
+      { success: true, code: 200, total: wallTotal, count: items.length, items },
       { headers: { ...corsHeaders, 'Cache-Control': 'no-store' } }
     );
   } catch (error) {

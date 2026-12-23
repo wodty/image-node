@@ -217,6 +217,8 @@ export default function Admin() {
           mod_key: cfg.mod_key,
           mod_threshold: cfg.mod_threshold,
           wall_limit: cfg.wall_limit,
+          rate_per_min: cfg.rate_per_min,
+          rate_per_hour: cfg.rate_per_hour,
         }),
       });
       const data = await res.json();
@@ -451,6 +453,24 @@ export default function Admin() {
                       value={cfg.wall_limit}
                       onChange={(e) => setCfg({ ...cfg, wall_limit: e.target.value })}
                       placeholder="20"
+                    />
+                  </div>
+                  <div>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">每分钟上限 / IP（0=不限）</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.rate_per_min}
+                      onChange={(e) => setCfg({ ...cfg, rate_per_min: e.target.value })}
+                      placeholder="30"
+                    />
+                  </div>
+                  <div>
+                    <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">每小时上限 / IP（0=不限）</label>
+                    <input
+                      className="field w-full"
+                      value={cfg.rate_per_hour}
+                      onChange={(e) => setCfg({ ...cfg, rate_per_hour: e.target.value })}
+                      placeholder="600"
                     />
                   </div>
                   <div className="self-end">

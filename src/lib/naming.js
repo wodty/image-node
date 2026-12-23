@@ -3,6 +3,7 @@
 
 let codeColumnReady = false;
 let previewColumnReady = false;
+let hashColumnReady = false;
 
 export async function ensureCodeColumn(db) {
   if (codeColumnReady || !db) return;
@@ -23,6 +24,26 @@ export async function ensurePreviewColumn(db) {
     // 列已存在，忽略
   }
   previewColumnReady = true;
+}
+
+// 内容哈希：发送前就能判断"这张图之前传过"，直接复用旧链接，
+// 不再往频道里多发一条同样的消息（Telegram 会对相同内容回同一个 file_id）
+export async function ensureHashColumn(db) {
+  if (hashColumnReady || !db) return;
+  try {
+    await db.prepare('ALTER TABLE imginfo ADD COLUMN hash TEXT').run();
+  } catch (error) {
+    // 列已存在，忽略
+  }
+  hashColumnReady = true;
+}
+
+// 文件内容 sha256（hex）。上传体积上限 20MB，edge 里算这个很便宜。
+export async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 // 以北京时间切分日期目录，避免 UTC 跨天错位

@@ -143,6 +143,7 @@ export default function Home() {
 
     const formFieldName = "file";
     let successCount = 0;
+    let dedupCount = 0;
 
     try {
       for (const file of filesToUpload) {
@@ -167,6 +168,8 @@ export default function Home() {
             file.ext = result.ext || '';
             file.rating_index = result.rating_index;
             file.mod_skipped = result.mod_skipped || '';
+            file.dedup = Boolean(result.dedup);
+            if (result.dedup) dedupCount++;
             setUploadedImages((prevImages) => [...prevImages, file]);
             setSelectedFiles((prevFiles) => prevFiles.filter(f => f !== file));
             successCount++;
@@ -184,6 +187,7 @@ export default function Home() {
               case 404: toast.error(`资源未找到: ${errorMsg}`); break;
               case 500: toast.error(`服务器错误: ${errorMsg}`); break;
               case 401: toast.error(`未授权: ${errorMsg}`); break;
+              case 429: toast.error(errorMsg); break;
               default: toast.error(`上传 ${file.name} 图片时出错: ${errorMsg}`);
             }
           }
@@ -194,6 +198,7 @@ export default function Home() {
 
       setUploadedFilesNum(uploadedFilesNum + successCount);
       if (successCount > 0) toast.success(`已成功上传 ${successCount} 个文件`);
+      if (dedupCount > 0) toast.info(`${dedupCount} 个文件之前传过，已直接复用原链接（不会重复占号）`);
       getTotal();
       getWall();
     } catch (error) {

@@ -13,6 +13,9 @@ export const DEFAULT_CONFIG = {
   mod_strict: '0',
   // 展示墙每次展示的缩略图数量
   wall_limit: '20',
+  // 上传限频（按 IP）：每分钟 / 每小时上限，0 = 不限
+  rate_per_min: '30',
+  rate_per_hour: '600',
 };
 
 export const CONFIG_KEYS = Object.keys(DEFAULT_CONFIG);
