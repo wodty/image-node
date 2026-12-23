@@ -30,6 +30,12 @@ export default function Home() {
   const [Loginuser, setLoginuser] = useState('');
   const [boxType, setBoxtype] = useState("img");
   const [dragActive, setDragActive] = useState(false);
+  const [site, setSite] = useState({
+    site_name: 'TELEGRAPH/IMAGE',
+    site_tagline: 'STORAGE NODE',
+    logo_url: '',
+    footer_notice: '请勿上传违反所在地法律法规的内容，违者后果自负',
+  });
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const parentRef = useRef(null);
@@ -42,7 +48,21 @@ export default function Home() {
     ip();
     getTotal();
     isAuth();
+    getSiteConfig();
   }, []);
+
+  const getSiteConfig = async () => {
+    try {
+      const res = await fetch(`/api/config`, { method: 'GET', cache: 'no-store' });
+      const data = await res.json();
+      if (data?.config) {
+        setSite((prev) => ({ ...prev, ...data.config }));
+        document.title = `${data.config.site_name || 'TELEGRAPH/IMAGE'} · 图床`;
+      }
+    } catch (error) {
+      console.error('读取站点配置失败:', error);
+    }
+  };
 
   const ip = async () => {
     try {
@@ -128,6 +148,8 @@ export default function Home() {
           if (response.ok) {
             const result = await response.json();
             file.url = result.url;
+            file.url_ext = result.url_ext || result.url;
+            file.ext = result.ext || '';
             setUploadedImages((prevImages) => [...prevImages, file]);
             setSelectedFiles((prevFiles) => prevFiles.filter(f => f !== file));
             successCount++;
@@ -284,6 +306,7 @@ export default function Home() {
                 <div className="flex w-full flex-col justify-center gap-1.5">
                   {[
                     { text: data.url, onClick: () => handleCopy(data.url) },
+                    { text: data.url_ext || data.url, onClick: () => handleCopy(data.url_ext || data.url) },
                     { text: `![${data.name}](${data.url})`, onClick: () => handleCopy(`![${data.name}](${data.url})`) },
                     { text: `<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`, onClick: () => handleCopy(`<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`) },
                     { text: `[img]${data.url}[/img]`, onClick: () => handleCopy(`[img]${data.url}[/img]`) },
@@ -342,6 +365,16 @@ export default function Home() {
             ))}
           </div>
         );
+      case 'extLinks':
+        return (
+          <div ref={parentRef} onClick={handleCopyCode} className="panel cursor-pointer space-y-2 p-4">
+            {uploadedImages.map((data, index) => (
+              <div key={index} className="t-accent break-all font-mono text-xs">
+                <code>{`${data.url_ext || data.url}`}</code>
+              </div>
+            ))}
+          </div>
+        );
       default:
         return null;
     }
@@ -389,13 +422,26 @@ export default function Home() {
       <header className="fixed inset-x-0 top-0 z-50 backdrop-blur-xl" style={{ background: 'var(--nav)', borderBottom: '1px solid var(--line-soft)' }}>
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-3">
-            <svg viewBox="0 0 32 32" className="h-8 w-8 t-accent" fill="none">
-              <path d="M16 2.5 27.7 9.2v13.6L16 29.5 4.3 22.8V9.2L16 2.5Z" stroke="currentColor" strokeWidth="1.2" opacity="0.85" />
-              <path d="M10.5 20.5 16 9.5l5.5 11h-3.2L16 15.4l-2.3 5.1h-3.2Z" fill="currentColor" opacity="0.9" />
-            </svg>
+            {site.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={site.logo_url}
+                alt={site.site_name || 'logo'}
+                className="h-8 w-8 rounded-lg object-contain"
+              />
+            ) : (
+              <svg viewBox="0 0 32 32" className="h-8 w-8 t-accent" fill="none">
+                <path d="M16 2.5 27.7 9.2v13.6L16 29.5 4.3 22.8V9.2L16 2.5Z" stroke="currentColor" strokeWidth="1.2" opacity="0.85" />
+                <path d="M10.5 20.5 16 9.5l5.5 11h-3.2L16 15.4l-2.3 5.1h-3.2Z" fill="currentColor" opacity="0.9" />
+              </svg>
+            )}
             <div className="leading-none">
-              <div className="t-main text-sm font-semibold tracking-[0.16em]">TELEGRAPH<span className="t-accent">/</span>IMAGE</div>
-              <div className="t-faint mt-1 text-[10px] tracking-[0.3em]">STORAGE NODE</div>
+              <div className="t-main text-sm font-semibold tracking-[0.16em]">
+                {site.site_name || 'TELEGRAPH/IMAGE'}
+              </div>
+              {site.site_tagline ? (
+                <div className="t-faint mt-1 text-[10px] tracking-[0.3em]">{site.site_tagline}</div>
+              ) : null}
             </div>
           </div>
           <div className="flex items-center gap-2.5">
@@ -550,6 +596,7 @@ export default function Home() {
                 { key: 'markdownLinks', label: 'Markdown' },
                 { key: 'bbcodeLinks', label: 'BBCode' },
                 { key: 'viewLinks', label: '直链' },
+                { key: 'extLinks', label: '带后缀' },
               ].map(t => (
                 <button
                   key={t.key}
@@ -599,7 +646,7 @@ export default function Home() {
       )}
 
       <ToastContainer theme="light" position="top-center" autoClose={2200} />
-      <Footer />
+      <Footer notice={site.footer_notice} />
     </main>
   );
 }

@@ -92,8 +92,12 @@ export async function POST(request) {
 		let responseData = await res_img.json();
 		const fileData = await getFile(responseData);
 
+		// 带后缀直链：兼容只认扩展名的客户端/论坛，实际取图仍走同一个 file_id
+		const extHint = pickExt(uploadFile.name, fileType, endpoint);
 		const data = {
 			"url": `${req_url.origin}/api/cfile/${fileData.file_id}`,
+			"url_ext": extHint ? `${req_url.origin}/api/cfile/${fileData.file_id}.${extHint}` : `${req_url.origin}/api/cfile/${fileData.file_id}`,
+			"ext": extHint || '',
 			"code": 200,
 			"name": fileData.file_name
 		}
@@ -230,6 +234,23 @@ async function insertImageData(env, src, referer, ip, rating, time) {
 }
 
 
+
+const EXT_BY_MIME = {
+	'image/jpeg': 'jpeg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
+	'image/webp': 'webp', 'image/bmp': 'bmp', 'image/avif': 'avif', 'image/heic': 'heic',
+	'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
+	'video/x-matroska': 'mkv', 'video/x-msvideo': 'avi',
+};
+const KNOWN_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif', 'heic', 'mp4', 'mov', 'webm', 'mkv', 'avi']);
+
+// 推断"带后缀直链"应该用什么后缀：
+// sendPhoto 会被 Telegram 转成 jpeg，此时后缀固定 jpeg；其余按原文件名/MIME
+function pickExt(name, mime, endpoint) {
+	if (endpoint === 'sendPhoto') return 'jpeg';
+	const matched = /\.([A-Za-z0-9]{2,5})$/.exec(name || '');
+	if (matched && KNOWN_EXT.has(matched[1].toLowerCase())) return matched[1].toLowerCase();
+	return EXT_BY_MIME[(mime || '').toLowerCase()] || '';
+}
 
 async function get_nowTime() {
 	const options = {

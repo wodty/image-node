@@ -48,8 +48,30 @@ function sniffContentType(bytes) {
   return null;
 }
 
-function resolveContentType(fileName, bytes) {
-  return getContentType(fileName) || sniffContentType(bytes) || 'application/octet-stream';
+function resolveContentType(fileName, bytes, extHint) {
+  return (
+    getContentType(fileName) ||
+    sniffContentType(bytes) ||
+    (extHint ? getContentType(`x.${extHint}`) : null) ||
+    'application/octet-stream'
+  );
+}
+
+// 允许在 file_id 后面追加扩展名，产出形如 /api/cfile/<file_id>.jpeg 的"带后缀直链"，
+// 兼容只认后缀名的客户端；查库和取文件仍然只用 file_id 本体。
+const KNOWN_EXT = new Set([
+  'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg',
+  'mp4', 'mov', 'webm', 'mkv', 'avi', 'wmv', 'flv',
+  'pdf', 'txt', 'json',
+]);
+
+function splitFileId(raw) {
+  const value = raw || '';
+  const matched = /^(.*?)\.([A-Za-z0-9]{2,5})$/.exec(value);
+  if (matched && KNOWN_EXT.has(matched[2].toLowerCase()) && matched[1]) {
+    return { fileId: matched[1], extHint: matched[2].toLowerCase() };
+  }
+  return { fileId: value, extHint: null };
 }
 
 
@@ -63,7 +85,8 @@ export async function OPTIONS(request) {
 
 
 export async function GET(request, { params }) {
-  const { name } = params
+  const { fileId, extHint } = splitFileId(params?.name);
+  const name = fileId;
   let { env, cf, ctx } = getRequestContext();
 
   let req_url = new URL(request.url);
@@ -83,7 +106,8 @@ export async function GET(request, { params }) {
   const clientIp = ip ? ip.split(',')[0].trim() : 'IP not found';
   const Referer = request.headers.get('Referer') || "Referer";
 
-  const cacheKey = new Request(req_url.toString(), request);
+  // 缓存键按 file_id 归一化：带后缀与不带后缀两条链接共用同一份边缘缓存
+  const cacheKey = new Request(`${req_url.origin}/api/cfile/${fileId}`, { method: 'GET' });
   const cache = caches.default;
 
   let rating
@@ -129,7 +153,11 @@ export async function GET(request, { params }) {
 
   try {
     const file_path = await getFile_path(env, name);
-    const fileName = file_path.split('/').pop();
+    let fileName = file_path.split('/').pop();
+    // 带后缀直链：下载落地文件名补上扩展名
+    if (extHint && !/\.[A-Za-z0-9]{2,5}$/.test(fileName)) {
+      fileName = `${fileName}.${extHint}`;
+    }
 
     if (file_path === "error") {
       return Response.json({
@@ -152,7 +180,7 @@ export async function GET(request, { params }) {
       if (res.ok) {
         const fileBuffer = await res.arrayBuffer();
 
-        const contentType = resolveContentType(fileName, new Uint8Array(fileBuffer));
+        const contentType = resolveContentType(fileName, new Uint8Array(fileBuffer), extHint);
         const inline = contentType.startsWith("image/") || contentType.startsWith("video/");
         const responseHeaders = {
           "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
