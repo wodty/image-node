@@ -30,7 +30,7 @@ export async function GET(request) {
 
   try {
     const placeholders = VIDEO_EXT.map(() => '?').join(',');
-    const base = `${url.origin}/api`;
+    const base = url.origin;
     let results = [];
     try {
       const res = await env.IMG.prepare(
@@ -61,9 +61,9 @@ export async function GET(request) {
       return {
         id: row.id,
         // 新记录直接用日期分级路径（2026/12/23/00001.jpeg）；老记录退回 file_id 直链
-        url: code ? `${base}/api/cfile/${code}` : `${base}${row.url}`,
-        url_fileid: `${base}${row.url}`,
-        path: code,
+        url: code ? `${base}/api/cfile/${code}` : `${base}/api${row.url}`,
+        url_fileid: `${base}/api${row.url}`,
+        path: code ? `${code}${row.ext ? `.${row.ext}` : ''}` : '',
         ext: row.ext || '',
         total: row.total || 0,
         time: row.time || '',
