@@ -58,9 +58,15 @@ export default auth(async (req) => {
     }
 
     if (role === 'user') {
-        if (isAPI_ADMIN || isADMIN_PAGE) {
+        // 接口调用方要的是可解析的错误，不能回 302 到 HTML 登录页
+        if (isAPI_ADMIN) {
+            return Response.json(
+                { status: "fail", message: "Forbidden: admin only", success: false },
+                { status: 403 },
+            )
+        }
+        if (isADMIN_PAGE) {
             return Response.redirect(new URL(LOGIN, nextUrl));
-
         }
     }
 

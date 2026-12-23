@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS imginfo (
   referer TEXT,         -- 上传时的来源页
   ip VARCHAR(255),      -- 上传者 IP
   rating INTEGER,       -- 1 正常 / 3 鉴黄命中（展示墙隐藏、站外直链拦截）
-  total INTEGER,        -- 浏览器上报的文件大小（字节）
+  total INTEGER,        -- 访问计数（PV）：每次取图 +1，上传时为 0
   time DATE,            -- 上传时间
   ext TEXT,             -- 扩展名，如 jpeg / png / mp4
   code TEXT,             -- 按天分级路径，如 2026/12/23/00001

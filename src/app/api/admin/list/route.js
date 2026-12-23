@@ -31,10 +31,10 @@ export async function POST(request) {
         code: 200,
         success: true,
         message: 'success',
-        data: results,
+        data: results || [],
         page: pageNum,
         limit: size,
-        total: total.total
+        total: total?.total || 0
       });
     } else {
       const ps = env.IMG
@@ -46,10 +46,10 @@ export async function POST(request) {
         code: 200,
         success: true,
         message: 'success',
-        data: results,
+        data: results || [],
         page: pageNum,
         limit: size,
-        total: total.total
+        total: total?.total || 0
       });
     }
   } catch (error) {

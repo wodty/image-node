@@ -1,5 +1,5 @@
 {
-  "name": "image-nextjs",
+  "name": "image-node",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "d1": "wrangler d1 execute img --local --file=./tgimglog.sql"
+    "d1": "wrangler d1 execute image-node --local --file=./schema.sql"
   },
   "dependencies": {
     "@cloudflare/next-on-pages": "^1.12.1",
@@ -16,7 +16,6 @@
     "@fortawesome/free-regular-svg-icons": "^6.5.2",
     "@fortawesome/free-solid-svg-icons": "^6.5.2",
     "@fortawesome/react-fontawesome": "^0.2.2",
-    "@next/third-parties": "^14.2.5",
     "next": "14.2.5",
     "next-auth": "^5.0.0-beta.19",
     "react": "^18",

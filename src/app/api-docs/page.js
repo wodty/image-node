@@ -65,7 +65,7 @@ const Section = ({ id, kicker, title, children }) => (
 );
 
 export default function ApiDocs() {
-  const [site, setSite] = useState({ site_name: "TELEGRAPH/IMAGE", site_tagline: "STORAGE NODE", logo_url: "" });
+  const [site, setSite] = useState({ site_name: "IMAGE NODE", site_tagline: "STORAGE NODE", logo_url: "" });
   const [origin, setOrigin] = useState("");
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function ApiDocs() {
       .then((d) => {
         if (d?.config) {
           setSite((prev) => ({ ...prev, ...d.config }));
-          document.title = `${d.config.site_name || "TELEGRAPH/IMAGE"} · 接口文档`;
+          document.title = `${d.config.site_name || "IMAGE NODE"} · 接口文档`;
         }
       })
       .catch(() => {});
@@ -107,7 +107,7 @@ export default function ApiDocs() {
               </svg>
             )}
             <div className="leading-none">
-              <div className="t-main text-sm font-semibold tracking-[0.16em]">{site.site_name || "TELEGRAPH/IMAGE"}</div>
+              <div className="t-main text-sm font-semibold tracking-[0.16em]">{site.site_name || "IMAGE NODE"}</div>
               <div className="t-faint mt-1 text-[10px] tracking-[0.3em]">API REFERENCE</div>
             </div>
           </Link>

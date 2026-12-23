@@ -5,7 +5,7 @@
 - 线上站点：<https://image.scy.cc.cd>
 - 备用地址：<https://image-node.pages.dev>
 
-只做一件事：**上传 → 存 Telegram → 返回直链**。没有 R2 / S3 / 腾讯云 / Telegraph 等多存储后端，也没有多余的兼容路由。
+只做一件事：**上传 → 存 Telegram → 返回直链**。没有第二套对象存储后端，也没有为旧路径保留的兼容路由。
 
 ## 特性
 
@@ -179,6 +179,7 @@ schema.sql             D1 表结构（幂等，可重复执行）
 docs/deploy.md         部署手册
 ```
 
-## 致谢
+## 设计取舍
 
-最初版本来自 [x-dr/telegraph-Image](https://github.com/x-dr/telegraph-Image)，本仓库已重构为 Telegram 单存储、免登录上传、亮色科技风界面，并补齐后台批量管理与索引恢复能力。
+- 单一存储后端：只有 Telegram 频道，没有第二套对象存储，也没有为旧路径保留的兼容路由。
+- 索引只是索引：D1 里存 url / 分级路径 / 预览 file_id / 内容哈希 / 评级 / PV，删记录不动频道消息。

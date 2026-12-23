@@ -18,23 +18,26 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             password: process.env.REGULAR_PASS
           };
 
-          if (credentials.username === adminUser.username && credentials.password === adminUser.password) {
+          const hasAdmin = !!adminUser.username && !!adminUser.password;
+          const hasRegular = !!regularUser.username && !!regularUser.password;
+
+          if (hasAdmin && credentials.username === adminUser.username && credentials.password === adminUser.password) {
             const user = {
               id: 1,
               name: process.env.BASIC_USER,
-              email: 'admin@example.com',
+              email: 'admin@local',
               role: 'admin',
               createdAt: new Date().toISOString()
             };
             return user;
           }
 
-          // 验证普通用户
-          if (credentials.username === regularUser.username && credentials.password === regularUser.password) {
+          // 验证普通用户（未配置 REGULAR_USER/REGULAR_PASS 时该入口直接关闭）
+          if (hasRegular && credentials.username === regularUser.username && credentials.password === regularUser.password) {
             const user = {
               id: 2,
               name: process.env.REGULAR_USER,
-              email: 'user@example.com',
+              email: 'user@local',
               role: 'user',
               createdAt: new Date().toISOString()
             };
@@ -54,7 +57,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     strategy: 'jwt',
     maxAge: 24 * 60 * 60, // 会话的过期时间，单位为秒，这里设置为24小时
   },
-  secret: process.env.SECRET || '00Fv/YUm0enwy04IgP4KoNOWLODe2iJ1tvBzr+4kEZ8=', // 替换为你的安全密钥
+  // 只认部署时配置的 SECRET（Pages 环境变量），不提供任何内置兜底值：
+  // 兜底值一旦公开，任何人都能伪造 JWT 直接进后台。
+  secret: process.env.SECRET,
   callbacks: {
     async jwt({ token, user }) {
       if (user) {

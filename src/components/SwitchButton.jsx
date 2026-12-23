@@ -33,7 +33,7 @@ const Switcher = ({ initialChecked, initName, onChanged }) => {
   const [isChecked, setIsChecked] = useState(isBlocked);
   // const isDisabled = initialChecked > 3;
   // console.log(initName);
-  const isDisabled = initName.startsWith('/file') || initName.startsWith('/cfile') || initName.startsWith('/rfile');
+  const isBlockable = String(initName || '').startsWith('/cfile');
 
   useEffect(() => {
     setIsChecked(Number(initialChecked) === 3);
@@ -41,7 +41,7 @@ const Switcher = ({ initialChecked, initName, onChanged }) => {
 
   const handleCheckboxChange = async () => {
     // console.log(isDisabled);
-    if (!isDisabled) return;
+    if (!isBlockable) return;
 
     const newRating = isChecked ? 1 : 3;
     await updateRating(initName, newRating);
@@ -60,7 +60,7 @@ const Switcher = ({ initialChecked, initName, onChanged }) => {
         className="sr-only"
         checked={isChecked}
         onChange={handleCheckboxChange}
-        disabled={!isDisabled}
+        disabled={!isBlockable}
       />
       <span
         className={`slider mr-2 flex h-[24px] w-[46px] items-center rounded-full p-1 transition duration-200 ${isChecked ? 'bg-rose-500/80' : 'bg-slate-600/70'}`}

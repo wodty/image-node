@@ -19,7 +19,7 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const rows = (Array.isArray(body.rows) ? body.rows : [])
-      .filter((r) => r && typeof r.url === 'string' && /^\/(cfile|rfile|file)\//.test(r.url))
+      .filter((r) => r && typeof r.url === 'string' && /^\/cfile\//.test(r.url))
       .slice(0, 200);
 
     if (rows.length === 0) {

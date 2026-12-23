@@ -5,6 +5,7 @@ import { moderationEnabled, rateImage } from '@/lib/moderation';
 import { allocCode, ensureCodeColumn, ensurePreviewColumn, ensureHashColumn, sha256Hex } from '@/lib/naming';
 import { logOp } from '@/lib/oplog';
 import { checkUploadRate } from '@/lib/rateLimit';
+import { clientIp as clientIpOf } from '@/lib/http';
 
 
 
@@ -29,9 +30,28 @@ export async function POST(request) {
 		})
 	}
 
-	const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || request.socket.remoteAddress;
-	const clientIp = ip ? ip.split(',')[0].trim() : 'IP not found';
+	const req_url = new URL(request.url);
+	const clientIp = clientIpOf(request);
 	const Referer = request.headers.get('Referer') || "Referer";
+	const siteCfg = env.IMG ? await readConfig(env.IMG) : null;
+
+	// 上传限频：必须放在解析 formData 之前。否则要先把这个最多 20MB 的请求体读进内存
+	// 才判断频次，起不到削峰作用。阈值在后台「站点设置」里可改，0 = 不限。
+	const rate = await checkUploadRate(env.IMG, clientIp, {
+		perMinute: Number(siteCfg?.rate_per_min) || 0,
+		perHour: Number(siteCfg?.rate_per_hour) || 0,
+	});
+	if (!rate.ok) {
+		return Response.json({
+			status: 429,
+			success: false,
+			code: 429,
+			message: `上传过于频繁（${rate.scope === 'hour' ? '每小时' : '每分钟'}上限），请 ${rate.retryAfter} 秒后再试`,
+		}, {
+			status: 429,
+			headers: { ...corsHeaders, 'Retry-After': String(rate.retryAfter || 60) },
+		})
+	}
 
 	const formData = await request.formData();
 	const uploadFile = formData.get('file');
@@ -64,26 +84,6 @@ export async function POST(request) {
 			message: `file too large, max 20MB`,
 			success: false
 		}, { status: 400, headers: corsHeaders })
-	}
-
-	const req_url = new URL(request.url);
-	const siteCfg = env.IMG ? await readConfig(env.IMG) : null;
-
-	// 上传限频：免登录上传必须挡一下刷子，阈值在后台「站点设置」里可改，0 = 不限
-	const rate = await checkUploadRate(env.IMG, clientIp, {
-		perMinute: Number(siteCfg?.rate_per_min) || 0,
-		perHour: Number(siteCfg?.rate_per_hour) || 0,
-	});
-	if (!rate.ok) {
-		return Response.json({
-			status: 429,
-			success: false,
-			code: 429,
-			message: `上传过于频繁（${rate.scope === 'hour' ? '每小时' : '每分钟'}上限），请 ${rate.retryAfter} 秒后再试`,
-		}, {
-			status: 429,
-			headers: { ...corsHeaders, 'Retry-After': String(rate.retryAfter || 60) },
-		})
 	}
 
 	// 内容哈希预判：同一份文件之前传过就直接复用旧记录，
@@ -197,20 +197,32 @@ export async function POST(request) {
 		}
 
 		// 命名：按天分级 + 当日流水号，产出 2026/12/23/00001.jpeg 这样的路径
-		let code = '';
+		let code = existing?.code || '';
 		let ext = existing?.ext || extHint;
-		if (existing?.code) {
-			code = existing.code;
-		} else if (env.IMG) {
+		if (!ext && endpoint === 'sendPhoto') ext = 'jpeg';
+		if (!code && env.IMG) {
 			try {
 				await ensureCodeColumn(env.IMG);
+				await ensurePreviewColumn(env.IMG);
 				const allocated = await allocCode(env.IMG);
-				code = allocated.code;
+				code = allocated.code || '';
+				// 老记录（存量的 /cfile/<file_id>）没有 code：领到号必须写回同一条记录，
+				// 否则返回的漂亮链接在库里查不到，访问就是 404，等于白发一个号
+				if (code && existing) {
+					try {
+						await env.IMG
+							.prepare('UPDATE imginfo SET code = ?, ext = COALESCE(ext, ?), preview_id = COALESCE(preview_id, ?) WHERE url = ?')
+							.bind(code, ext || null, fileData.preview_id || null, `/cfile/${fileData.file_id}`)
+							.run();
+					} catch (e) {
+						// 回填失败就不要对外暴露这个号，退回 file_id 直链
+						code = '';
+					}
+				}
 			} catch (error) {
 				code = '';
 			}
 		}
-		if (!ext && endpoint === 'sendPhoto') ext = 'jpeg';
 
 		const fileIdUrl = `${req_url.origin}/api/cfile/${fileData.file_id}`;
 		const prettyPath = code ? `${code}.${ext || 'bin'}` : '';
@@ -431,14 +443,14 @@ async function insertImageData(env, src, referer, ip, rating, time, ext, code, p
 		await ensurePreviewColumn(env);
 		await ensureHashColumn(env);
 		await env.prepare(
-			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code, preview_id, hash) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`
+			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code, preview_id, hash) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
 		).bind(src, referer, ip, rating, time, ext || null, code || null, previewId || null, hash || null).run()
 	} catch (error) {
 		// 老库缺 code/ext/preview_id/hash 列时退回最基础字段，保证上传不失败。
 		// 只保留一级降级：新列在项目里都已 ensure，层层嵌套容易把括号写坏。
 		try {
 			await env.prepare(
-				`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
+				`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 0, ?)`
 			).bind(src, referer, ip, rating, time).run()
 		} catch (e2) {
 			console.log('insertImageData failed:', e2?.message)
@@ -496,29 +508,3 @@ async function get_nowTime() {
 }
 
 
-
-async function getRating(env, url) {
-
-	try {
-		const file_path = await getFile_path(env, url);
-
-		const apikey = env.ModerateContentApiKey
-		const ModerateContentUrl = apikey ? `https://api.moderatecontent.com/moderate/?key=${apikey}&` : ""
-
-		const ratingApi = env.RATINGAPI ? `${env.RATINGAPI}?` : ModerateContentUrl;
-
-		if (ratingApi) {
-			const res = await fetch(`${ratingApi}url=https://api.telegram.org/file/bot${env.TG_BOT_TOKEN}/${file_path}`);
-			const data = await res.json();
-			const rating_index = data.hasOwnProperty('rating_index') ? data.rating_index : -1;
-
-			return rating_index;
-		} else {
-			return 0
-		}
-
-
-	} catch (error) {
-		return -1
-	}
-}

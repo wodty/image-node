@@ -1,5 +1,5 @@
 export const DEFAULT_CONFIG = {
-  site_name: 'TELEGRAPH/IMAGE',
+  site_name: 'IMAGE NODE',
   site_tagline: 'STORAGE NODE',
   logo_url: '',
   footer_notice: '请勿上传违反所在地法律法规的内容，违者后果自负',

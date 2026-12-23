@@ -43,7 +43,7 @@ export function LoginPage() {
             <path d="M10.5 20.5 16 9.5l5.5 11h-3.2L16 15.4l-2.3 5.1h-3.2Z" fill="currentColor" opacity="0.9" />
           </svg>
           <div className="leading-none">
-            <div className="t-main text-sm font-semibold tracking-[0.18em]">TELEGRAPH<span className="text-cyan-300">/</span>IMAGE</div>
+            <div className="t-main text-sm font-semibold tracking-[0.18em]">IMAGE<span className="text-cyan-300">/</span>NODE</div>
             <div className="t-faint mt-1 text-[10px] tracking-[0.3em]">SECURE ACCESS</div>
           </div>
         </Link>

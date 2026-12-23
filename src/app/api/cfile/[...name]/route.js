@@ -1,5 +1,7 @@
 export const runtime = 'edge';
 import { getRequestContext } from '@cloudflare/next-on-pages';
+import { clientIp as getClientIp } from '@/lib/http';
+
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -130,8 +132,7 @@ export async function GET(request, { params }) {
     })
   }
 
-  const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || request.socket.remoteAddress;
-  const clientIp = ip ? ip.split(',')[0].trim() : 'IP not found';
+  const clientIp = getClientIp(request);
   const Referer = request.headers.get('Referer') || "Referer";
 
   // 缓存键按 file_id 归一化：带后缀与不带后缀两条链接共用同一份边缘缓存
@@ -143,25 +144,24 @@ export async function GET(request, { params }) {
   let recordMissing = false
 
   try {
-    const rating = Number(await getRating(env.IMG, `/cfile/${name}`));
-    if (Number.isNaN(rating)) {
-      // 数据库里没有这条记录：视为已删除（getRating 查询异常时返回 null，下面用存在性再确认一次）
-      const exist = await env.IMG.prepare('SELECT 1 as ok FROM imginfo WHERE url = ? LIMIT 1')
-        .bind(`/cfile/${name}`).first();
-      recordMissing = !exist;
-    }
-    // 注意：D1 里 rating 可能以字符串返回（如 "3.0"），必须转成数字再比较
-    // 安全：被屏蔽的判断只看库里的评级，绝不能用 Referer 放行——Referer 是请求方随便写的头
-    if (rating === 3) {
+    // 只查一次：有记录 → 看 rating 决定是否拦；查不到记录 → 该图已从库里删除，直接 404。
+    // 注意：D1 里 rating 可能以字符串返回（如 "3.0"），必须转成数字再比较。
+    // 安全：被屏蔽的判断只看库里的评级，绝不能用 Referer 放行——Referer 是请求方随便写的头。
+    const row = await env.IMG
+      .prepare('SELECT rating FROM imginfo WHERE url = ? LIMIT 1')
+      .bind(`/cfile/${name}`)
+      .first();
+
+    if (!row) {
+      recordMissing = true;
+    } else if (Number(row.rating) === 3) {
       await logRequest(env, name, Referer, clientIp);
       return Response.redirect(`${req_url.origin}/img/blocked.png`, 302);
     }
-
   } catch (error) {
     // 数据库异常时不判 404，避免误伤正常图片
     recordMissing = false;
     console.log(error);
-
   }
 
   if (recordMissing) {
@@ -287,13 +287,6 @@ async function insertTgImgLog(DB, url, referer, ip, time) {
 }
 
 
-
-// 从数据库获取鉴黄信息
-async function getRating(DB, url) {
-  const ps = DB.prepare('SELECT rating FROM imginfo WHERE url = ?').bind(url);
-  const result = await ps.first();
-  return result ? result.rating : null;
-}
 
 
 

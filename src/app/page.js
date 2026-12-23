@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { signOut } from "next-auth/react"
 import Image from "next/image";
 import Link from "next/link";
@@ -19,6 +19,26 @@ const LoginButton = ({ onClick, href, children }) => (
 
 export default function Home() {
   const [selectedFiles, setSelectedFiles] = useState([]);
+
+  // 预览地址只在文件列表变化时生成一次，不能写在 render 里：
+  // 否则每次重渲染都会新建一批 blob URL 且永不释放，传几百张图后内存会一路涨。
+  const previewUrls = useMemo(() => {
+    const map = new Map();
+    selectedFiles.forEach((file) => {
+      if (file.type?.startsWith('image/') || file.type?.startsWith('video/')) {
+        map.set(file, URL.createObjectURL(file));
+      }
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedFiles]);
+
+  useEffect(() => {
+    return () => {
+      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [previewUrls]);
+
   const [uploadedImages, setUploadedImages] = useState([]);
   const [uploadedFilesNum, setUploadedFilesNum] = useState(0);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -31,7 +51,7 @@ export default function Home() {
   const [boxType, setBoxtype] = useState("img");
   const [dragActive, setDragActive] = useState(false);
   const [site, setSite] = useState({
-    site_name: 'TELEGRAPH/IMAGE',
+    site_name: 'IMAGE NODE',
     site_tagline: 'STORAGE NODE',
     logo_url: '',
     footer_notice: '请勿上传违反所在地法律法规的内容，违者后果自负',
@@ -69,7 +89,7 @@ export default function Home() {
       const data = await res.json();
       if (data?.config) {
         setSite((prev) => ({ ...prev, ...data.config }));
-        document.title = `${data.config.site_name || 'TELEGRAPH/IMAGE'} · 图床`;
+        document.title = `${data.config.site_name || 'IMAGE NODE'} · 图床`;
       }
     } catch (error) {
       console.error('读取站点配置失败:', error);
@@ -111,14 +131,25 @@ export default function Home() {
     }
   }
 
+  // 选文件 / 拖拽 / 粘贴共用的入列逻辑：同名去重、已上传过的过滤、空文件忽略
+  const addFiles = (files) => {
+    const incoming = Array.from(files || []).filter((file) => file && file.size > 0);
+    if (incoming.length === 0) return;
+    setSelectedFiles((prev) => {
+      const names = new Set(prev.map((f) => `${f.name}:${f.size}`));
+      const uploaded = new Set(uploadedImages.map((f) => `${f.name}:${f.size}`));
+      const unique = incoming.filter((file) => {
+        const key = `${file.name}:${file.size}`;
+        if (names.has(key) || uploaded.has(key)) return false;
+        names.add(key);
+        return true;
+      });
+      return unique.length ? [...prev, ...unique] : prev;
+    });
+  };
+
   const handleFileChange = (event) => {
-    const newFiles = event.target.files;
-    const filteredFiles = Array.from(newFiles).filter(file =>
-      !selectedFiles.find(selFile => selFile.name === file.name));
-    const uniqueFiles = filteredFiles.filter(file =>
-      !uploadedImages.find(upImg => upImg.name === file.name)
-    );
-    setSelectedFiles([...selectedFiles, ...uniqueFiles]);
+    addFiles(event.target.files);
     event.target.value = '';
   };
 
@@ -210,12 +241,12 @@ export default function Home() {
   };
 
   const handlePaste = (event) => {
-    const clipboardItems = event.clipboardData.items;
+    const clipboardItems = event.clipboardData?.items || [];
     for (let i = 0; i < clipboardItems.length; i++) {
       const item = clipboardItems[i];
       if (item.kind === 'file' && item.type.includes('image')) {
         const file = item.getAsFile();
-        setSelectedFiles([...selectedFiles, file]);
+        if (file) addFiles([file]);
         break;
       }
     }
@@ -224,11 +255,7 @@ export default function Home() {
   const handleDrop = (event) => {
     event.preventDefault();
     setDragActive(false);
-    const files = event.dataTransfer.files;
-    if (files.length > 0) {
-      const filteredFiles = Array.from(files).filter(file => !selectedFiles.find(selFile => selFile.name === file.name));
-      setSelectedFiles([...selectedFiles, ...filteredFiles]);
-    }
+    addFiles(event.dataTransfer.files);
   };
 
   const handleDragOver = (event) => {
@@ -244,7 +271,7 @@ export default function Home() {
     } else {
       setBoxtype("other");
     }
-    setSelectedImage(URL.createObjectURL(selectedFiles[index]));
+    setSelectedImage(previewUrls.get(selectedFiles[index]) || URL.createObjectURL(selectedFiles[index]));
   };
 
   const handleCloseImage = () => setSelectedImage(null);
@@ -471,7 +498,7 @@ export default function Home() {
             )}
             <div className="leading-none">
               <div className="t-main text-sm font-semibold tracking-[0.16em]">
-                {site.site_name || 'TELEGRAPH/IMAGE'}
+                {site.site_name || 'IMAGE NODE'}
               </div>
               {site.site_tagline ? (
                 <div className="t-faint mt-1 text-[10px] tracking-[0.3em]">{site.site_tagline}</div>
@@ -540,10 +567,10 @@ export default function Home() {
                   <div key={index} className="panel-soft w-[150px] p-2">
                     <div className="thumb relative h-[120px] w-full cursor-pointer" onClick={() => handleImageClick(index)}>
                       {file.type.startsWith('image/') && (
-                        <Image src={URL.createObjectURL(file)} alt={`Preview ${file.name}`} fill={true} className="object-cover" />
+                        <Image src={previewUrls.get(file)} alt={`Preview ${file.name}`} fill={true} className="object-cover" />
                       )}
                       {file.type.startsWith('video/') && (
-                        <video src={URL.createObjectURL(file)} className="h-full w-full object-cover" />
+                        <video src={previewUrls.get(file)} className="h-full w-full object-cover" />
                       )}
                       {!file.type.startsWith('image/') && !file.type.startsWith('video/') && (
                         <div className="t-muted flex h-full w-full items-center justify-center p-2 text-center text-[11px]">

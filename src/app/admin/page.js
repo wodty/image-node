@@ -29,11 +29,14 @@ export default function Admin() {
     mod_api_secret: '',
     mod_key: '',
     mod_threshold: '0.6',
+    mod_strict: '0',
     wall_limit: '20',
+    rate_per_min: '30',
+    rate_per_hour: '600',
   });
   const [testingMod, setTestingMod] = useState(false);
   const [modResult, setModResult] = useState(null);
-  const [tgMenu, setTgMenu] = useState({ text: '打开图床', url: 'https://image.scy.cc.cd' });
+  const [tgMenu, setTgMenu] = useState({ text: '打开图床', url: '' });
   const [tgMenuBusy, setTgMenuBusy] = useState(false);
   const [tgCurrent, setTgCurrent] = useState(null);
 
@@ -104,6 +107,8 @@ export default function Admin() {
 
   useEffect(() => {
     getListdata(currentPage)
+    // getListdata 由 pageSize/searchQuery/view 变化驱动，加入依赖会造成重复请求
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, view, pageSize]);
 
   useEffect(() => {
@@ -171,7 +176,7 @@ export default function Admin() {
         if (!merged.mod_api_secret && merged.mod_key && !String(merged.mod_key).includes(':')) {
           merged.mod_api_secret = merged.mod_key;
         }
-        setCfg(merged);
+        setCfg((prev) => ({ ...prev, ...merged }));
       } else toast.error(data?.message || '读取站点设置失败');
     } catch (error) {
       toast.error(error.message);
@@ -197,7 +202,11 @@ export default function Admin() {
   const toggleSettings = () => {
     const next = !showSettings;
     setShowSettings(next);
-    if (next) loadConfig();
+    if (next) {
+      loadConfig();
+      // 地址留空时用当前访问的站点域名预填，不写死任何固定域名
+      setTgMenu((prev) => (prev.url ? prev : { ...prev, url: typeof window !== 'undefined' ? window.location.origin : '' }));
+    }
   };
 
   const saveConfig = async () => {
@@ -216,6 +225,9 @@ export default function Admin() {
           mod_api_secret: cfg.mod_api_secret,
           mod_key: cfg.mod_key,
           mod_threshold: cfg.mod_threshold,
+          // 严格模式必须一起提交：后端 writeConfig 只写传入的 key，
+          // 漏掉这个字段会导致勾选"严格模式"保存后永远回到未勾选
+          mod_strict: cfg.mod_strict,
           wall_limit: cfg.wall_limit,
           rate_per_min: cfg.rate_per_min,
           rate_per_hour: cfg.rate_per_hour,
@@ -349,7 +361,7 @@ export default function Admin() {
                   className="field w-full"
                   value={cfg.site_name}
                   onChange={(e) => setCfg({ ...cfg, site_name: e.target.value })}
-                  placeholder="TELEGRAPH/IMAGE"
+                  placeholder="IMAGE NODE"
                 />
               </div>
               <div>
@@ -515,7 +527,7 @@ export default function Admin() {
                 </div>
                 <div className="md:col-span-2">
                   <label className="t-faint mb-1 block text-[11px] tracking-[0.18em]">打开的网址（需 HTTPS）</label>
-                  <input className="field w-full" value={tgMenu.url} onChange={(e) => setTgMenu({ ...tgMenu, url: e.target.value })} placeholder="https://image.scy.cc.cd" />
+                  <input className="field w-full" value={tgMenu.url} onChange={(e) => setTgMenu({ ...tgMenu, url: e.target.value })} placeholder="https://你的域名" />
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">

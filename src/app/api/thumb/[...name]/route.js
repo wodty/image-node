@@ -57,7 +57,8 @@ export async function GET(request, { params }) {
   let fileId = null;
   let extHint = null;
   let rating = 0;
-  let found = false;
+  // known: null = 库没查成（异常），true = 有记录，false = 明确没有记录（图已删）
+  let known = null;
 
   try {
     if (segments.length > 1) {
@@ -67,11 +68,13 @@ export async function GET(request, { params }) {
         .bind(code)
         .first();
       if (row) {
-        found = true;
+        known = true;
         rating = Number(row.rating) || 0;
         const fromUrl = String(row.url || '');
         const fallbackId = fromUrl.slice(fromUrl.lastIndexOf('/') + 1);
         fileId = row.preview_id || fallbackId;
+      } else {
+        known = false;
       }
     } else {
       const id = stripExt(joined);
@@ -80,19 +83,22 @@ export async function GET(request, { params }) {
         .bind(`/cfile/${id}`)
         .first();
       if (row) {
-        found = true;
+        known = true;
         rating = Number(row.rating) || 0;
         fileId = row.preview_id || id;
       } else {
+        // 记录已被删除：缩略图同样 404，不能靠 file_id 继续把图取出来
+        known = false;
         fileId = id;
       }
     }
   } catch (error) {
     // 库读失败时按原图处理，别让缩略图 500
+    known = null;
     fileId = fileId || stripExt(joined).split('/').pop();
   }
 
-  if (segments.length > 1 && !found) {
+  if (known === false) {
     return new Response('Not Found', {
       status: 404,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', ...corsHeaders },

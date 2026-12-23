@@ -21,7 +21,7 @@ export default function Table({ data: initialData = [], onChanged }) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
     const getImgUrl = (url) => {
-        return url.startsWith("/file/") || url.startsWith("/cfile/") || url.startsWith("/rfile/") ? `${origin}/api${url}` : url;
+        return url.startsWith("/cfile/") ? `${origin}/api${url}` : url;
     };
 
     // 新记录带按天分级路径（2026/12/23/00001.jpeg）：展示/复制优先用它，老记录退回 file_id 直链
