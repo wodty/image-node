@@ -58,12 +58,13 @@ export async function GET(request) {
 
     const items = results.map((row) => {
       const code = row.code || '';
+      const path = code ? `${code}${row.ext ? `.${row.ext}` : ''}` : '';
       return {
         id: row.id,
         // 新记录直接用日期分级路径（2026/12/23/00001.jpeg）；老记录退回 file_id 直链
-        url: code ? `${base}/api/cfile/${code}` : `${base}/api${row.url}`,
+        url: path ? `${base}/api/cfile/${path}` : `${base}/api${row.url}`,
         url_fileid: `${base}/api${row.url}`,
-        path: code ? `${code}${row.ext ? `.${row.ext}` : ''}` : '',
+        path,
         ext: row.ext || '',
         total: row.total || 0,
         time: row.time || '',
