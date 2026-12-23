@@ -34,7 +34,7 @@ export async function GET(request) {
     let results = [];
     try {
       const res = await env.IMG.prepare(
-        `SELECT id, url, ext, code, total, time FROM imginfo
+        `SELECT id, url, ext, code, preview_id, total, time FROM imginfo
          WHERE COALESCE(rating, 0) <> 3
            AND LOWER(COALESCE(ext, '')) NOT IN (${placeholders})
          ORDER BY id DESC
@@ -59,11 +59,14 @@ export async function GET(request) {
     const items = results.map((row) => {
       const code = row.code || '';
       const path = code ? `${code}${row.ext ? `.${row.ext}` : ''}` : '';
+      const fileId = String(row.url || '').slice(String(row.url || '').lastIndexOf('/') + 1);
+      const thumbPath = row.preview_id ? (path || fileId) : '';
       return {
         id: row.id,
         // 新记录直接用日期分级路径（2026/12/23/00001.jpeg）；老记录退回 file_id 直链
         url: path ? `${base}/api/cfile/${path}` : `${base}/api${row.url}`,
         url_fileid: `${base}/api${row.url}`,
+        url_preview: thumbPath ? `${base}/api/thumb/${thumbPath}` : '',
         path,
         ext: row.ext || '',
         total: row.total || 0,

@@ -26,6 +26,12 @@ export default function Table({ data: initialData = [], onChanged }) {
 
     // 新记录带按天分级路径（2026/12/23/00001.jpeg）：展示/复制优先用它，老记录退回 file_id 直链
     const displayUrl = (item) => (item && item.code ? `${origin}/api/cfile/${item.code}${item.ext ? `.${item.ext}` : ''}` : getImgUrl(item?.url || ''));
+    // 预览图（Telegram 小尺寸）直链；没有预览记录时为空，前端自动退回原图
+    const previewUrl = (item) => {
+        if (!item || !item.preview_id) return '';
+        const code = item.code ? `${item.code}${item.ext ? `.${item.ext}` : ''}` : '';
+        return code ? `${origin}/api/thumb/${code}` : `${origin}/api/thumb/${String(item.url || '').split('/').pop()}`;
+    };
 
     const handleClickOutside = (e) => {
         if (modalRef.current && !modalRef.current.contains(e.target)) {
@@ -247,15 +253,15 @@ export default function Table({ data: initialData = [], onChanged }) {
                                                     const childScale = scale === 1 ? scale + offset : 1 + offset;
                                                     return (
                                                         <div {...attrs} className={`flex-none bg-black ${attrs.className || ''}`}>
-                                                            {renderFile(getImgUrl(item.url), index)}
+                                                            {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
                                                         </div>
                                                     )
                                                 }}>
-                                                    {renderFile(getImgUrl(item.url), index)}
+                                                    {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
                                                 </PhotoView>
                                             ) : (
                                                 <PhotoView key={item.url} src={getImgUrl(item.url)}>
-                                                    {renderFile(getImgUrl(item.url), index)}
+                                                    {renderFile(previewUrl(item) || getImgUrl(item.url), index)}
                                                 </PhotoView>
                                             )}
                                         </div>
@@ -303,6 +309,7 @@ export default function Table({ data: initialData = [], onChanged }) {
                         <div className="flex flex-col gap-1.5">
                             {[
                                 { text: displayUrl(modalData), onClick: () => handleCopy(displayUrl(modalData)) },
+                                { text: previewUrl(modalData) || '（该记录无预览图）', onClick: () => handleCopy(previewUrl(modalData) || displayUrl(modalData)) },
                                 { text: `![img](${displayUrl(modalData)})`, onClick: () => handleCopy(`![${modalData.name || 'image'}](${displayUrl(modalData)})`) },
                                 { text: `<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`, onClick: () => handleCopy(`<a href="${displayUrl(modalData)}" target="_blank"><img src="${displayUrl(modalData)}"></a>`) },
                                 { text: `[img]${displayUrl(modalData)}[/img]`, onClick: () => handleCopy(`[img]${displayUrl(modalData)}[/img]`) },

@@ -162,6 +162,7 @@ export default function Home() {
             file.url = result.url;
             file.url_ext = result.url_ext || result.url;
             file.url_fileid = result.url_fileid || result.url;
+            file.url_preview = result.url_preview || '';
             file.path = result.path || '';
             file.ext = result.ext || '';
             setUploadedImages((prevImages) => [...prevImages, file]);
@@ -321,7 +322,7 @@ export default function Home() {
                 <div className="flex w-full flex-col justify-center gap-1.5">
                   {[
                     { text: data.url, onClick: () => handleCopy(data.url) },
-                    { text: data.url, onClick: () => handleCopy(data.url) },
+                    { text: data.url_preview || data.url, onClick: () => handleCopy(data.url_preview || data.url) },
                     { text: data.url_fileid || data.url, onClick: () => handleCopy(data.url_fileid || data.url) },
                     { text: `![${data.name}](${data.url})`, onClick: () => handleCopy(`![${data.name}](${data.url})`) },
                     { text: `<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`, onClick: () => handleCopy(`<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`) },
@@ -377,6 +378,16 @@ export default function Home() {
             {uploadedImages.map((data, index) => (
               <div key={index} className="t-accent break-all font-mono text-xs">
                 <code>{`${data.url}`}</code>
+              </div>
+            ))}
+          </div>
+        );
+      case 'previewLinks':
+        return (
+          <div ref={parentRef} onClick={handleCopyCode} className="panel cursor-pointer space-y-2 p-4">
+            {uploadedImages.map((data, index) => (
+              <div key={index} className="t-accent break-all font-mono text-xs">
+                <code>{`${data.url_preview || data.url}`}</code>
               </div>
             ))}
           </div>
@@ -611,7 +622,8 @@ export default function Home() {
                 { key: 'htmlLinks', label: 'HTML' },
                 { key: 'markdownLinks', label: 'Markdown' },
                 { key: 'bbcodeLinks', label: 'BBCode' },
-                { key: 'viewLinks', label: '日期路径' },
+                { key: 'viewLinks', label: '原图' },
+                { key: 'previewLinks', label: '预览图' },
                 { key: 'extLinks', label: 'file_id 链接' },
               ].map(t => (
                 <button
@@ -656,7 +668,7 @@ export default function Home() {
                     title="点击复制直链"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.url} alt={`recent-${item.id}`} loading="lazy" className="h-full w-full object-cover" />
+                    <img src={item.url_preview || item.url} alt={`recent-${item.id}`} loading="lazy" className="h-full w-full object-cover" />
                   </div>
                   <div className="flex items-center justify-between gap-1 px-2 py-1.5">
                     <span className="t-faint truncate font-mono text-[10px]">{item.path || `#${item.id}`}</span>

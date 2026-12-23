@@ -2,7 +2,7 @@ export const runtime = 'edge';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { readConfig } from '@/lib/siteConfig';
 import { moderationEnabled, rateImage } from '@/lib/moderation';
-import { allocCode, ensureCodeColumn } from '@/lib/naming';
+import { allocCode, ensureCodeColumn, ensurePreviewColumn } from '@/lib/naming';
 
 
 
@@ -116,10 +116,16 @@ export async function POST(request) {
 		const prettyPath = code ? `${code}.${ext || 'bin'}` : '';
 		const prettyUrl = prettyPath ? `${req_url.origin}/api/cfile/${prettyPath}` : fileIdUrl;
 
+		// 预览图直链：同一套分级路径，走 /api/thumb
+		const thumbUrl = fileData.preview_id
+			? (prettyPath ? `${req_url.origin}/api/thumb/${prettyPath}` : `${req_url.origin}/api/thumb/${fileData.file_id}`)
+			: '';
+
 		const data = {
 			"url": prettyUrl,
 			"url_ext": prettyUrl,
 			"url_fileid": fileIdUrl,
+			"url_preview": thumbUrl,
 			"path": prettyPath,
 			"code": code,
 			"ext": ext || '',
@@ -152,7 +158,7 @@ export async function POST(request) {
 					}
 				}
 				const nowTime = await get_nowTime()
-				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code);
+				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
 
 				return Response.json({
 					...data,
@@ -232,24 +238,26 @@ const getFile = async (response) => {
 			return null;
 		}
 
-		const getFileDetails = (file) => ({
+		const getFileDetails = (file, thumb) => ({
 			file_id: file.file_id,
-			file_name: file.file_name || file.file_unique_id
+			file_name: file.file_name || file.file_unique_id,
+			preview_id: thumb && thumb.file_id ? thumb.file_id : null
 		});
 
 		if (response.result.photo) {
-			const largestPhoto = response.result.photo.reduce((prev, current) =>
-				(prev.file_size > current.file_size) ? prev : current
-			);
-			return getFileDetails(largestPhoto);
+			const photos = [...response.result.photo].sort((a, b) => (b.width * b.height) - (a.width * a.height));
+			const largestPhoto = photos[0];
+			return getFileDetails(largestPhoto, pickThumbSize(photos));
 		}
 
 		if (response.result.video) {
-			return getFileDetails(response.result.video);
+			const video = response.result.video;
+			return getFileDetails(video, video.thumbnail || video.thumb || null);
 		}
 
 		if (response.result.document) {
-			return getFileDetails(response.result.document);
+			const doc = response.result.document;
+			return getFileDetails(doc, doc.thumbnail || doc.thumb || null);
 		}
 
 		return null;
@@ -259,27 +267,43 @@ const getFile = async (response) => {
 	}
 };
 
+// Telegram 会把同一张图存成多档尺寸，挑一档当预览图（优先 300~500px 宽，没有就取最小档）
+function pickThumbSize(photos) {
+	if (!photos || photos.length <= 1) return null;
+	const sorted = [...photos].sort((a, b) => b.width - a.width);
+	const mid = sorted.find((p) => p.width >= 240 && p.width <= 520);
+	if (mid) return mid;
+	return sorted[sorted.length - 1];
+}
 
 
-async function insertImageData(env, src, referer, ip, rating, time, ext, code) {
+
+async function insertImageData(env, src, referer, ip, rating, time, ext, code, previewId) {
 	try {
 		await ensureExtColumn(env);
+		await ensurePreviewColumn(env);
 		await env.prepare(
-			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
-		).bind(src, referer, ip, rating, time, ext || null, code || null).run()
+			`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code, preview_id) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`
+		).bind(src, referer, ip, rating, time, ext || null, code || null, previewId || null).run()
 	} catch (error) {
-		// 老库缺 code/ext 列时退回原有字段，保证上传不失败
+		// 老库缺 code/ext/preview_id 列时退回原有字段，保证上传不失败
 		try {
 			await env.prepare(
-				`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
-			).bind(src, referer, ip, rating, time, ext || null).run()
+				`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext, code) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
+			).bind(src, referer, ip, rating, time, ext || null, code || null).run()
 		} catch (e2) {
 			try {
 				await env.prepare(
-					`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
-				).bind(src, referer, ip, rating, time).run()
+					`INSERT INTO imginfo (url, referer, ip, rating, total, time, ext) VALUES (?, ?, ?, ?, 1, ?, ?)`
+				).bind(src, referer, ip, rating, time, ext || null).run()
 			} catch (e3) {
-				console.log('insertImageData failed:', e3?.message);
+				try {
+					await env.prepare(
+						`INSERT INTO imginfo (url, referer, ip, rating, total, time) VALUES (?, ?, ?, ?, 1, ?)`
+					).bind(src, referer, ip, rating, time).run()
+				} catch (e4) {
+					console.log('insertImageData failed:', e4?.message);
+				}
 			}
 		}
 	};

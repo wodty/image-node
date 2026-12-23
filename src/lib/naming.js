@@ -2,6 +2,7 @@
 // code 列保存不含扩展名的路径（2026/12/23/00001），扩展名由 ext 列/链接自身携带。
 
 let codeColumnReady = false;
+let previewColumnReady = false;
 
 export async function ensureCodeColumn(db) {
   if (codeColumnReady || !db) return;
@@ -11,6 +12,17 @@ export async function ensureCodeColumn(db) {
     // 列已存在，忽略
   }
   codeColumnReady = true;
+}
+
+// 预览图（Telegram 在 sendPhoto/sendVideo 时顺带生成的小尺寸，仍是 file_id，不需要额外存储）
+export async function ensurePreviewColumn(db) {
+  if (previewColumnReady || !db) return;
+  try {
+    await db.prepare('ALTER TABLE imginfo ADD COLUMN preview_id TEXT').run();
+  } catch (error) {
+    // 列已存在，忽略
+  }
+  previewColumnReady = true;
 }
 
 // 以北京时间切分日期目录，避免 UTC 跨天错位
