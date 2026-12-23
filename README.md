@@ -589,7 +589,7 @@ Pages 的环境变量不跟着代码走，新版本用到的新变量必须自�
 SITE=https://你的域名
 
 curl -s -o /dev/null -w '%{http_code}\n' $SITE/           # 200
-curl -s $SITE/api/total                                   # {"success":true,...,"total":N}
+curl -s $SITE/api/total                                   # {"success":true,...,"total":N}；用 GET，别用 curl -I
 curl -s -o /dev/null -w '%{http_code}\n' $SITE/api-docs   # 200
 
 curl -s -F 'file=@./test.jpg' $SITE/api/upload            # 拿到 url

@@ -382,7 +382,7 @@ npx wrangler pages deploy .vercel/output/static --project-name <你的项目名>
 ```bash
 SITE=https://你的域名
 curl -s -o /dev/null -w '%{http_code}\n' $SITE/           # 200
-curl -s $SITE/api/total                                   # success:true
+curl -s $SITE/api/total                                   # success:true（用 GET，curl -I 走 HEAD 会 500）
 curl -s -F 'file=@./test.jpg' $SITE/api/upload            # 拿到 url
 curl -s -o /dev/null -w '%{http_code}\n' "$SITE<上一步的 url>"
 ```
