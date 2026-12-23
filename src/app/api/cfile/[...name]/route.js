@@ -140,20 +140,17 @@ export async function GET(request, { params }) {
   const cacheKey = new Request(`${req_url.origin}/api/_edgecache/v5/cfile/${fileId}`, { method: 'GET' });
   const cache = caches.default;
 
-  let rating
   let recordMissing = false
 
   try {
-    rating = await getRating(env.IMG, `/cfile/${name}`);
-    if (rating === null) {
+    const rating = Number(await getRating(env.IMG, `/cfile/${name}`));
+    if (Number.isNaN(rating)) {
       // 数据库里没有这条记录：视为已删除（getRating 查询异常时返回 null，下面用存在性再确认一次）
       const exist = await env.IMG.prepare('SELECT 1 as ok FROM imginfo WHERE url = ? LIMIT 1')
         .bind(`/cfile/${name}`).first();
       recordMissing = !exist;
     }
-    if (req_url.searchParams.has('dbg')) {
-      return Response.json({ dbg: 1, name, resolvedUrl, rating, type: typeof rating, referer: Referer, segments });
-    }
+    // 注意：D1 里 rating 可能以字符串返回（如 "3.0"），必须转成数字再比较
     if (rating === 3 && !(Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`)) {
       await logRequest(env, name, Referer, clientIp);
       return Response.redirect(`${req_url.origin}/img/blocked.png`, 302);

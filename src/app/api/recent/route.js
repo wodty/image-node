@@ -35,7 +35,7 @@ export async function GET(request) {
     try {
       const res = await env.IMG.prepare(
         `SELECT id, url, ext, code, preview_id, total, time FROM imginfo
-         WHERE COALESCE(rating, 0) <> 3
+         WHERE COALESCE(CAST(rating AS REAL), 0) <> 3
            AND LOWER(COALESCE(ext, '')) NOT IN (${placeholders})
          ORDER BY id DESC
          LIMIT ?`
@@ -47,7 +47,7 @@ export async function GET(request) {
       // 旧库还没有 ext/code 列：退回最基础的查询
       const res = await env.IMG.prepare(
         `SELECT id, url, total, time FROM imginfo
-         WHERE COALESCE(rating, 0) <> 3
+         WHERE COALESCE(CAST(rating AS REAL), 0) <> 3
          ORDER BY id DESC
          LIMIT ?`
       )

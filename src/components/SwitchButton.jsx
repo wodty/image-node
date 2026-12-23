@@ -28,13 +28,15 @@ const updateRating  = async (initName, rating) => {
 };
 
 const Switcher = ({ initialChecked, initName, onChanged }) => {
-  const [isChecked, setIsChecked] = useState(initialChecked === 3);
+  // D1 里的 rating 可能是字符串（"3.0"），统一转数字再判断
+  const isBlocked = Number(initialChecked) === 3;
+  const [isChecked, setIsChecked] = useState(isBlocked);
   // const isDisabled = initialChecked > 3;
   // console.log(initName);
   const isDisabled = initName.startsWith('/file') || initName.startsWith('/cfile') || initName.startsWith('/rfile');
 
   useEffect(() => {
-    setIsChecked(initialChecked === 3);
+    setIsChecked(Number(initialChecked) === 3);
   }, [initialChecked]);
 
   const handleCheckboxChange = async () => {
