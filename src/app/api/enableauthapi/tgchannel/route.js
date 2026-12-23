@@ -117,10 +117,26 @@ export async function POST(request) {
 		// 带后缀直链：兼容只认扩展名的客户端/论坛，实际取图仍走同一个 file_id
 		const extHint = pickExt(uploadFile.name, fileType, endpoint);
 
+		// Telegram 对同一份内容会回同一个 file_id。重复上传同一张图不能再插一条新记录：
+		// 否则一个 file_id 会挂多个 code，按 url 删除/屏蔽会连带影响别的记录，展示墙也会重复出现
+		let existing = null;
+		if (env.IMG) {
+			try {
+				existing = await env.IMG
+					.prepare('SELECT code, ext, rating FROM imginfo WHERE url = ? ORDER BY id ASC LIMIT 1')
+					.bind(`/cfile/${fileData.file_id}`)
+					.first();
+			} catch (error) {
+				existing = null;
+			}
+		}
+
 		// 命名：按天分级 + 当日流水号，产出 2026/12/23/00001.jpeg 这样的路径
 		let code = '';
-		let ext = extHint;
-		if (env.IMG) {
+		let ext = existing?.ext || extHint;
+		if (existing?.code) {
+			code = existing.code;
+		} else if (env.IMG) {
 			try {
 				await ensureCodeColumn(env.IMG);
 				const allocated = await allocCode(env.IMG);
@@ -166,13 +182,16 @@ export async function POST(request) {
 			let nowTime = await get_nowTime()
 			try {
 				// 鉴黄：只对图片做，视频跳过（未开启时 rating=0，展示墙照常展示）
+				// 同图重复上传时沿用库里已有的评级，不再调用一次第三方接口（省额度、结果也一致）
 				const siteCfg = await readConfig(env.IMG);
 				const strictMod = String(siteCfg?.mod_strict || '') === '1';
-				let rating_index = 0;
+				let rating_index = existing ? Number(existing.rating) || 0 : 0;
 				let modDetail = null;
 				let modSkipped = null;
 				const modReady = moderationEnabled(siteCfg);
-				if (fileType.startsWith('image/') && modReady) {
+				if (existing) {
+					modSkipped = '同一张图已上传过，沿用已有评级';
+				} else if (fileType.startsWith('image/') && modReady) {
 					if (uploadFile.size > 12 * 1024 * 1024) {
 						modSkipped = '图片超过 12 MB，未做鉴黄';
 					} else {
@@ -206,11 +225,15 @@ export async function POST(request) {
 				}
 
 				nowTime = await get_nowTime()
-				await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
+				// 同 file_id 已有记录就不再插新行（dedup），否则一个 file_id 会挂多个 code
+				if (!existing) {
+					await insertImageData(env.IMG, `/cfile/${fileData.file_id}`, Referer, clientIp, rating_index, nowTime, extHint, code, fileData.preview_id);
+				}
 
 				return Response.json({
 					...data,
-					msg: "2",
+					msg: existing ? "3" : "2",
+					dedup: Boolean(existing),
 					Referer: Referer,
 					clientIp: clientIp,
 					rating_index: rating_index,

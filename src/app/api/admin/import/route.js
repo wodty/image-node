@@ -29,18 +29,39 @@ export async function POST(request) {
       );
     }
 
-    const stmts = rows.map((r) => env.IMG.prepare(
-      `INSERT INTO imginfo (url, referer, ip, rating, total, time)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6
-       WHERE NOT EXISTS (SELECT 1 FROM imginfo WHERE url = ?1)`
-    ).bind(
-      r.url,
-      typeof r.referer === 'string' ? r.referer.slice(0, 200) : 'restored',
-      typeof r.ip === 'string' ? r.ip.slice(0, 64) : 'restored',
-      Number.isFinite(Number(r.rating)) ? Number(r.rating) : 1,
-      Number.isFinite(Number(r.total)) ? Number(r.total) : 1,
-      typeof r.time === 'string' ? r.time.slice(0, 40) : new Date().toISOString()
-    ));
+    // 支持一并恢复 code / ext / preview_id（从备份回灌时不会丢分级路径和预览图）
+    const stmts = rows.map((r) => {
+      const code = typeof r.code === 'string' && r.code ? r.code : null;
+      const ext = typeof r.ext === 'string' && r.ext ? r.ext : null;
+      const previewId = typeof r.preview_id === 'string' && r.preview_id ? r.preview_id : null;
+      if (code || ext || previewId) {
+        return env.IMG.prepare(
+          `INSERT INTO imginfo (url, referer, ip, rating, total, time, code, ext, preview_id)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+           WHERE NOT EXISTS (SELECT 1 FROM imginfo WHERE url = ?1)`
+        ).bind(
+          r.url,
+          typeof r.referer === 'string' ? r.referer.slice(0, 200) : 'restored',
+          typeof r.ip === 'string' ? r.ip.slice(0, 64) : 'restored',
+          Number.isFinite(Number(r.rating)) ? Number(r.rating) : 1,
+          Number.isFinite(Number(r.total)) ? Number(r.total) : 1,
+          typeof r.time === 'string' ? r.time.slice(0, 40) : new Date().toISOString(),
+          code, ext, previewId
+        );
+      }
+      return env.IMG.prepare(
+        `INSERT INTO imginfo (url, referer, ip, rating, total, time)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6
+         WHERE NOT EXISTS (SELECT 1 FROM imginfo WHERE url = ?1)`
+      ).bind(
+        r.url,
+        typeof r.referer === 'string' ? r.referer.slice(0, 200) : 'restored',
+        typeof r.ip === 'string' ? r.ip.slice(0, 64) : 'restored',
+        Number.isFinite(Number(r.rating)) ? Number(r.rating) : 1,
+        Number.isFinite(Number(r.total)) ? Number(r.total) : 1,
+        typeof r.time === 'string' ? r.time.slice(0, 40) : new Date().toISOString()
+      );
+    });
 
     const results = await env.IMG.batch(stmts);
     const inserted = results.reduce((acc, r) => acc + (r?.meta?.changes || 0), 0);
