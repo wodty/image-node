@@ -74,9 +74,10 @@ D1 两张表（`tgimglog.sql`）：
 | GET | `/api/config` | 公开 | 站点配置（站点名称、副标题、Logo、底部提示） |
 | GET | `/api/recent?limit=20` | 公开 | 展示墙数据：最近上传的图片（已过滤 rating=3 的色情命中项） |
 | POST | `/api/upload` | 公开（可选 `x-api-key`） | 第三方上传入口，与网页上传同一套逻辑 |
-| POST | `/api/enableauthapi/tgchannel` | 公开 | 上传，`multipart/form-data`，字段名 `file`，返回 `{ url, url_ext, ext, name }` |
-| GET | `/api/cfile/<file_id>` | 公开 | 取文件（带长缓存头），也是对外直链 |
-| GET | `/api/cfile/<file_id>.<ext>` | 公开 | 同一个文件的「带后缀直链」，形如 `/api/cfile/<file_id>.jpeg`，实际取图仍按 `file_id` |
+| POST | `/api/enableauthapi/tgchannel` | 公开 | 上传，`multipart/form-data`，字段名 `file`，返回 `{ url, path, code, ext, url_fileid, name }` |
+| GET | `/api/cfile/<file_id>` | 公开 | 取文件（带长缓存头），老式直链，永久可用 |
+| GET | `/api/cfile/<file_id>.<ext>` | 公开 | 老式带后缀直链，形如 `/api/cfile/<file_id>.jpeg` |
+| GET | `/api/cfile/YYYY/MM/DD/00001.jpeg` | 公开 | 新记录的**按天分级路径**（北京时间切日 + 5 位当日流水号），推荐对外使用 |
 | POST | `/api/admin/list` | 后台 | 列表，body `{ page, query, limit }`，`limit` ∈ 10/20/50/100 |
 | POST | `/api/admin/batch-delete` | 后台 | 批量删除，body `{ urls: [] }` |
 | DELETE | `/api/admin/delete` | 后台 | 单条删除，body `{ name }` |
@@ -95,7 +96,7 @@ curl -X POST https://你的域名/api/upload \
   -F "file=@./photo.jpg;type=image/jpeg"
 ```
 
-返回：`{ "url": ".../api/cfile/<id>", "url_ext": ".../api/cfile/<id>.jpeg", "ext": "jpeg", "code": 200 }`。
+返回（示例）：`{ "url": ".../api/cfile/2026/12/23/00001.jpeg", "path": "2026/12/23/00001.jpeg", "code": "2026/12/23/00001", "ext": "jpeg", "url_fileid": ".../api/cfile/<file_id>" }`。`url` 是日期分级路径，`url_fileid` 是兼容老格式的 file_id 直链，两条都永久有效。
 
 只有配置了 Pages 环境变量 `UPLOAD_API_KEY` 才会校验密钥（请求头 `x-api-key`、`Authorization: Bearer`、`?key=` 三种写法都认）；不配置就是完全公开上传。
 
