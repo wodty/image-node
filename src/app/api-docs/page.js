@@ -426,6 +426,7 @@ print(r.json()["url"])`}
                 <Row><Td mono>401</Td><Td>未授权</Td><Td>配了 UPLOAD_API_KEY 但没带或带错；后台接口未登录</Td></Row>
                 <Row><Td mono>403</Td><Td>内容被拒收</Td><Td>后台开了「严格模式」，图片被鉴黄判定为敏感</Td></Row>
                 <Row><Td mono>404</Td><Td>不存在</Td><Td>记录已删除，或路径/流水号写错</Td></Row>
+                <Row><Td mono>429</Td><Td>太频繁</Td><Td>同一 IP 超过每分钟/每小时上传上限，响应头带 <code className="font-mono">Retry-After</code></Td></Row>
                 <Row><Td mono>500</Td><Td>服务端错误</Td><Td>Telegram 侧失败、Bot Token 未配置等</Td></Row>
               </tbody>
             </table>
@@ -442,7 +443,8 @@ print(r.json()["url"])`}
             <li>· <b>只收图片和视频</b>：exe、压缩包等会被拒绝，避免频道被当文件中转站。</li>
             <li>· <b>存储即频道消息</b>：图片存在 Telegram 频道里，频道消息一旦删除，对应 file_id 全部失效，链接永久无法恢复。</li>
             <li>· <b>Bot Token 不可更换</b>：file_id 是 bot 作用域的，换 token 等于所有历史链接失效。</li>
-            <li>· <b>同一张图重复上传</b>：Telegram 会返回同一个 file_id，但每次都会分配新的日期路径，两条路径都能用。</li>
+            <li>· <b>同一份内容重复上传</b>：按内容 SHA-256 预判，直接返回首次上传的链接（<code className="font-mono">dedup: true</code>、<code className="font-mono">msg: 「3」</code>），不会在频道里再多存一份，也不占用新流水号。</li>
+            <li>· <b>上传限频</b>：按 IP 计数，默认每分钟 30 次、每小时 600 次（后台可改，0 = 关闭），超限返回 429 并带 <code className="font-mono">Retry-After</code>。</li>
             <li>· <b>鉴黄</b>：上传时就判定，命中标记 rating=3，展示墙隐藏、站外直链跳拦截图；后台勾了「严格模式」则直接 403 拒收、不返回链接。识别只做图片、且图片需 ≤ 12 MB，视频和更大的图会跳过并在 <code className="font-mono">mod_skipped</code> 里说明；额度用尽按「未检测」处理。</li>
             <li>· <b>删除即失效</b>：后台删掉记录后直链立刻 404，浏览器已缓存的副本最多 1 小时后消失。</li>
           </ul>
