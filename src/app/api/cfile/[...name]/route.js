@@ -135,6 +135,8 @@ export async function GET(request, { params }) {
   const Referer = request.headers.get('Referer') || "Referer";
 
   // 缓存键按 file_id 归一化：带后缀与不带后缀两条链接共用同一份边缘缓存
+  // ?raw=1 跳过边缘缓存直连 Telegram，用于排查"取到的图不对/是旧图"
+  const bypassCache = req_url.searchParams.has('raw');
   const cacheKey = new Request(`${req_url.origin}/api/cfile/${fileId}`, { method: 'GET' });
   const cache = caches.default;
 
@@ -169,7 +171,7 @@ export async function GET(request, { params }) {
   }
 
   // 检查缓存
-  let cachedResponse = await cache.match(cacheKey);
+  let cachedResponse = bypassCache ? null : await cache.match(cacheKey);
   if (cachedResponse) {
     if (!(Referer === `${req_url.origin}/admin` || Referer === `${req_url.origin}/list` || Referer === `${req_url.origin}/`)) {
       await logRequest(env, name, Referer, clientIp);
@@ -221,7 +223,7 @@ export async function GET(request, { params }) {
           headers: responseHeaders
         });
 
-        if (inline) {
+        if (inline && !bypassCache) {
           ctx.waitUntil(cache.put(cacheKey, response_img.clone()));
         }
 

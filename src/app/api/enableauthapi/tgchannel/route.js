@@ -130,7 +130,8 @@ export async function POST(request) {
 			"code": code,
 			"ext": ext || '',
 			"status": 200,
-			"name": fileData.file_name
+			"name": fileData.file_name,
+			"sizes": (responseData?.result?.photo || []).map((p) => `${p.width}x${p.height}`)
 		}
 		if (!env.IMG) {
 			data.env_img = "null"
